@@ -8,9 +8,6 @@ namespace kslicer {
 
     class RecursiveStatementIterator {
     public:
-        RecursiveStatementIterator() = default;
-        RecursiveStatementIterator(const clang::Stmt* root);
-
         const clang::Stmt* operator*() const;
         const clang::Stmt* operator->() const { return operator*(); }
         RecursiveStatementIterator& operator++();
@@ -23,10 +20,17 @@ namespace kslicer {
         bool operator!=(const RecursiveStatementIterator& other) const { return !operator==(other); }
 
         RecursiveStatementIterator begin() const { return *this; }
-        RecursiveStatementIterator end() const { return {}; }
+        RecursiveStatementIterator end() const { return {nullptr}; }
 
     private:
+        RecursiveStatementIterator(const clang::Stmt* root);
         std::vector<const clang::Stmt*> stack_;
+
+        friend RecursiveStatementIterator traverse_statement(const clang::Stmt* stmt);
     };
+
+    inline RecursiveStatementIterator traverse_statement(const clang::Stmt* stmt) {
+        return RecursiveStatementIterator(stmt);
+    }
 
 } // namespace kslicer

@@ -1,6 +1,8 @@
 #include "kslicer/class_info.hpp"
-#include "kslicer/utils/diagnostics.hpp"
 #include "kslicer/utils.hpp"
+#include "kslicer/utils/diagnostics.hpp"
+#include "kslicer/utils/match.hpp"
+#include "kslicer/utils/recursive_statement_iterator.hpp"
 
 namespace kslicer {
 
@@ -60,35 +62,43 @@ namespace kslicer {
         for (auto i : decl->methods()) {
             if (auto def = i->getDefinition()) {
                 bool is_control = false;
-                traverse_this_method_calls(def->getBody(), [&](const CXXMemberCallExpr* expr) {
-                    if (get_kernel(expr->getMethodDecl()))
-                        is_control = true;
-                });
+                for (auto j : traverse_statement(def->getBody())) {
+                    if (auto method = match_this_method_call(j)) {
+                        if (get_kernel(method)) {
+                            is_control = true;
+                        }
+                    }
+                }
                 if (is_control)
                     add_control_function(i);
             }
         }
 
+        auto add_used_fields = [&](const FunctionDecl* f) {
+            for (auto i : traverse_statement(f->getBody())) {
+                if (auto field = match_this_field_access(i)) {
+                    add_field(field);
+                }
+            }
+        };
+
         for (auto f : kernels) {
-            traverse_this_field_accesses(f.decl->getBody(), [&](const MemberExpr* expr) {
-                auto field = dyn_cast<FieldDecl>(expr->getMemberDecl());
-                add_field(field);
-            });
+            add_used_fields(f.decl);
+        }
+
+        for (auto k : kernels) {
+            for (auto stmt : traverse_statement(k.decl->getBody())) {
+                diagnostic(Remark("here"), stmt->getBeginLoc());
+            }
         }
 
         for (auto f : control_functions) {
-            traverse_this_field_accesses(f.decl->getBody(), [&](const MemberExpr* expr) {
-                auto field = dyn_cast<FieldDecl>(expr->getMemberDecl());
-                add_field(field);
-            });
+            add_used_fields(f.decl);
         }
 
         for (auto f : used_functions) {
-            traverse_this_field_accesses(f->getBody(), [&](const MemberExpr* expr) {
-                auto field = dyn_cast<FieldDecl>(expr->getMemberDecl());
-                add_field(field);
-            });
-            traverse_statement(f->getBody(), [&](const Stmt* stmt_) {
+            add_used_fields(f);
+            for (auto stmt_ : traverse_statement(f->getBody())) {
                 if (auto stmt = dyn_cast<DeclStmt>(stmt_)) {
                     for (auto decl : stmt->decls()) {
                         add_type(dyn_cast<VarDecl>(decl)->getType().getCanonicalType());
@@ -108,7 +118,7 @@ namespace kslicer {
                         }
                     }
                 }
-            });
+            }
         }
 
         for (auto& i : kernels) {
@@ -158,9 +168,7 @@ namespace kslicer {
             }
         }
 
-        auto add_used_function = [&](auto expr_) {
-            const CallExpr* expr = expr_;
-            auto decl = dyn_cast<FunctionDecl>(expr->getCalleeDecl());
+        auto add_used_function = [&](auto decl) {
             if (auto def = decl->getDefinition()) {
                 std::string n = def->getNameAsString();
                 if (n == "clamp" || n == "max" || n == "min" || n == "floor" || n == "abs" || n == "dot" ||
@@ -174,33 +182,25 @@ namespace kslicer {
             }
         };
 
-        traverse_this_method_calls(decl->getBody(), add_used_function);
-        traverse_global_function_calls(decl->getBody(), add_used_function);
-
-        for (size_t i = 0; i < used_functions.size(); i++) {
-            traverse_this_method_calls(used_functions[i]->getBody(), add_used_function);
-            traverse_global_function_calls(used_functions[i]->getBody(), add_used_function);
+        for (auto i : traverse_statement(decl->getBody())) {
+            if (auto method = match_this_method_call(i)) {
+                add_used_function(method);
+            }
+            if (auto func = match_global_function_call(i)) {
+                add_used_function(func);
+            }
         }
 
-        // traverse_this_method_calls(decl->getBody(), [&](const CXXMemberCallExpr* expr) {
-        //     auto def = expr->getMethodDecl()->getDefinition();
-        //     for (auto i : used_functions)
-        //         if (i == def)
-        //             return;
-        //     used_functions.push_back(def);
-        // });
-
-        // traverse_global_function_calls(decl->getBody(), [&](const CallExpr* expr) {
-        //     auto def = expr->getCalleeDecl();
-        //     for (auto i : used_functions)
-        //         if (i == def)
-        //             return;
-        //     used_functions.push_back(def);
-        // });
-
-        // for (size_t i = 0; i < used_functions.size(); i++) {
-        //     traverse_this_method_calls(used_functions[i]->getBody(), [&](){});
-        // }
+        for (size_t i = 0; i < used_functions.size(); i++) {
+            for (auto j : traverse_statement(used_functions[i]->getBody())) {
+                if (auto method = match_this_method_call(j)) {
+                    add_used_function(method);
+                }
+                if (auto func = match_global_function_call(j)) {
+                    add_used_function(func);
+                }
+            }
+        }
 
         kernels.push_back(info);
     }
@@ -211,11 +211,11 @@ namespace kslicer {
             return;
         ControlFunctionInfo info{decl};
 
-        traverse_this_method_calls(decl->getBody(), [&](const CXXMemberCallExpr* expr) {
-            if (get_kernel(expr->getMethodDecl())) {
-                info.kernel_calls.push_back(expr);
+        for (auto stmt : traverse_statement(decl->getBody())) {
+            if (auto method = match_this_method_call(stmt); method && get_kernel(method)) {
+                info.kernel_calls.push_back(dyn_cast<CXXMemberCallExpr>(stmt));
             }
-        });
+        }
 
         control_functions.push_back(info);
     }

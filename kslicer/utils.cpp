@@ -42,38 +42,6 @@ namespace kslicer {
         return str.size() >= prefix.size() && str.compare(0, prefix.size(), prefix) == 0;
     }
 
-    void traverse_statement(const Stmt* stmt, std::function<void(const Stmt* stmt)> callback) {
-        if (!stmt)
-            return;
-        callback(stmt);
-        for (auto i : stmt->children())
-            traverse_statement(i, callback);
-    }
-
-    void traverse_global_function_calls(const Stmt* stmt, std::function<void(const CallExpr*)> callback) {
-        traverse_statement(stmt, [callback](const Stmt* stmt_) {
-            if (auto expr = dyn_cast<CallExpr>(stmt_))
-                if (!dyn_cast<CXXMemberCallExpr>(expr) && !dyn_cast<CXXOperatorCallExpr>(expr))
-                    callback(expr);
-        });
-    }
-
-    void traverse_this_method_calls(const Stmt* stmt, std::function<void(const CXXMemberCallExpr*)> callback) {
-        traverse_statement(stmt, [callback](const Stmt* stmt) {
-            if (auto expr = dyn_cast<CXXMemberCallExpr>(stmt))
-                if (dyn_cast<CXXThisExpr>(expr->getImplicitObjectArgument()))
-                    callback(expr);
-        });
-    }
-
-    void traverse_this_field_accesses(const Stmt* stmt, std::function<void(const MemberExpr*)> callback) {
-        traverse_statement(stmt, [callback](const Stmt* stmt) {
-            if (auto expr = dyn_cast<MemberExpr>(stmt))
-                if (dyn_cast<CXXThisExpr>(expr->getBase()) && dyn_cast<FieldDecl>(expr->getMemberDecl()))
-                    callback(expr);
-        });
-    }
-
     bool is_vector_specialization(QualType type) {
         if (auto record = type->getAsRecordDecl()) {
             if (dyn_cast<ClassTemplateSpecializationDecl>(record)) {
