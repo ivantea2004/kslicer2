@@ -1,12 +1,13 @@
 #include "kslicer/core/kslicer_main.hpp"
+#include "kslicer/codegen_host.hpp"
 #include "kslicer/core/command_line.hpp"
 #include "kslicer/core/config.hpp"
-#include "kslicer/core/slicing.hpp"
+#include "kslicer/core/slicing_context.hpp"
+#include "kslicer/utils.hpp"
 #include "kslicer/utils/compiler_instance.hpp"
 #include "kslicer/utils/run_compiler.hpp"
 #include "kslicer/utils/standalone_diagnostics_engine.hpp"
 #include <clang/Basic/Diagnostic.h>
-
 namespace kslicer {
 
     int kslicer_main(const std::vector<std::filesystem::path>& args) {
@@ -32,7 +33,11 @@ namespace kslicer {
         return run_compiler(compiler_args,
                             [&](clang::CompilerInstance& compiler_instance) {
                                 set_compiler_instance(compiler_instance);
-                                slice(command_line.kslicer_directory, config);
+
+                                auto decl = find_global_declaration(config.class_name);
+                                SlicingContext class_info(dyn_cast<CXXRecordDecl>(decl));
+                                class_info.dump();
+                                codegen(command_line.kslicer_directory, config, class_info);
                             }) ||
                get_standalone_diagnostics_engine().hasErrorOccurred();
     }

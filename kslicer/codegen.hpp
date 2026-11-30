@@ -1,5 +1,5 @@
 #pragma once
-#include "kslicer/class_info.hpp"
+#include "kslicer/core/slicing_context.hpp"
 #include <clang/AST/AST.h>
 
 namespace kslicer {
@@ -30,13 +30,13 @@ namespace kslicer {
 
     class ControlFunctionCodegen : public Codegen {
     public:
-        ControlFunctionCodegen(const ClassInfo& info, const CXXMethodDecl* decl, size_t ds_index)
+        ControlFunctionCodegen(const SlicingContext& info, const CXXMethodDecl* decl, size_t ds_index)
             : info_(info), decl_(decl), ds_index_(ds_index) {}
 
     private:
         void render_method_call(const CXXMemberCallExpr* expr) override;
 
-        const ClassInfo& info_;
+        const SlicingContext& info_;
         const CXXMethodDecl* decl_;
         size_t ds_index_;
     };

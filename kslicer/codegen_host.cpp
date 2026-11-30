@@ -1,6 +1,6 @@
 #include "kslicer/codegen_host.hpp"
-#include "kslicer/class_info.hpp"
 #include "kslicer/codegen.hpp"
+#include "kslicer/core/slicing_context.hpp"
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/assert.hpp"
 #include "kslicer/utils/compiler_instance.hpp"
@@ -17,7 +17,7 @@ namespace kslicer {
     using namespace nlohmann;
     using llvm::outs;
 
-    bool codegen(std::filesystem::path kslicer_directory, const Config& config, const ClassInfo& info) {
+    bool codegen(std::filesystem::path kslicer_directory, const Config& config, const SlicingContext& info) {
 
         auto class_directory = config.sources[0].parent_path();
 
