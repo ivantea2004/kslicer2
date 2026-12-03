@@ -6,12 +6,23 @@
 namespace kslicer {
     using namespace clang;
 
-    struct KernelInfo {
-        const CXXMethodDecl* decl = nullptr;
+    struct LoopInfo {
+
+        size_t get_dimentions() const;
+        size_t get_work_group_size(size_t dimention) const;
+        bool is_bound_arg(const ParmVarDecl*) const;
+        bool is_regular_arg(const ParmVarDecl*) const;
+
         std::vector<const ParmVarDecl*> bounds_args = {};
         std::vector<const VarDecl*> index_vars = {};
+        std::vector<size_t> work_group_dimentions = {};
         const Stmt* body = nullptr;
+    };
+
+    struct KernelInfo {
+        const CXXMethodDecl* decl = nullptr;
         std::vector<const ValueDecl*> bindings = {};
+        std::vector<LoopInfo> loops = {};
     };
 
     struct ControlFunctionInfo {

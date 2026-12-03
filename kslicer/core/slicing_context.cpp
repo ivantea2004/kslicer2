@@ -7,6 +7,35 @@
 
 namespace kslicer {
 
+    size_t LoopInfo::get_dimentions() const { return bounds_args.size(); }
+
+    size_t LoopInfo::get_work_group_size(size_t d) const {
+        size_t s[3] = {1, 1, 1};
+        if (get_dimentions() == 1) {
+            s[0] = 256;
+        } else if (get_dimentions() == 2) {
+            s[0] = 32;
+            s[1] = 8;
+        } else {
+            s[0] = 8;
+            s[1] = 8;
+            s[2] = 8;
+        }
+        return s[d];
+    }
+
+    bool LoopInfo::is_bound_arg(const ParmVarDecl* p) const {
+        for (auto i : bounds_args) {
+            if (i == p) {
+                return true;
+            }
+        }
+        return false;
+    }
+    bool LoopInfo::is_regular_arg(const ParmVarDecl* p) const {
+        return !p->getType()->isPointerType() && !is_bound_arg(p);
+    }
+
     const KernelInfo* SlicingContext::get_kernel(const CXXMethodDecl* decl) const {
         if (auto def = decl->getDefinition()) {
             for (const KernelInfo& kernel : kernels)
@@ -131,40 +160,40 @@ namespace kslicer {
 
         {
             auto loops = get_statement_children(decl->getBody());
-            KSLICER_ASSERT(loops.size() == 1);
-
-            auto stmt = loops[0];
-
-            while (auto for_ = dyn_cast<ForStmt>(stmt)) {
-                if (auto [index, bound] = match_kernel_for_loop(for_); index && bound) {
-                    info.index_vars.push_back(index);
-                    info.bounds_args.push_back(bound);
-                    auto body = for_->getBody();
-                    if (auto comp = dyn_cast<CompoundStmt>(body)) {
-                        auto children = get_statement_children(comp);
-                        if (children.size() == 1) {
-                            stmt = children[0];
+            for (auto stmt : loops) {
+                LoopInfo loop_info{};
+                while (auto for_ = dyn_cast<ForStmt>(stmt)) {
+                    if (auto [index, bound] = match_kernel_for_loop(for_); index && bound) {
+                        loop_info.index_vars.push_back(index);
+                        loop_info.bounds_args.push_back(bound);
+                        auto body = for_->getBody();
+                        if (auto comp = dyn_cast<CompoundStmt>(body)) {
+                            auto children = get_statement_children(comp);
+                            if (children.size() == 1) {
+                                stmt = children[0];
+                            } else {
+                                stmt = comp;
+                                break;
+                            }
                         } else {
-                            stmt = comp;
-                            break;
+                            stmt = body;
                         }
                     } else {
-                        stmt = body;
-                    }
-                } else {
-                    diagnostic(Error("expected proper for loop"), for_->getBeginLoc());
-                }
-            }
-
-            for (auto i : traverse_statement(stmt)) {
-                if (auto for_ = dyn_cast<ForStmt>(i)) {
-                    if (auto [index, bound] = match_kernel_for_loop(for_); index && bound) {
-                        diagnostic(Warning("for loop looks like top level, but it is not"), for_->getBeginLoc());
+                        diagnostic(Error("expected proper for loop"), for_->getBeginLoc());
                     }
                 }
-            }
 
-            info.body = stmt;
+                for (auto i : traverse_statement(stmt)) {
+                    if (auto for_ = dyn_cast<ForStmt>(i)) {
+                        if (auto [index, bound] = match_kernel_for_loop(for_); index && bound) {
+                            diagnostic(Warning("for loop looks like top level, but it is not"), for_->getBeginLoc());
+                        }
+                    }
+                }
+
+                loop_info.body = stmt;
+                info.loops.push_back(loop_info);
+            }
         }
 
         auto add_used_function = [&](auto decl) {

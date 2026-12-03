@@ -17,6 +17,182 @@ namespace kslicer {
     using namespace nlohmann;
     using llvm::outs;
 
+    struct VarDeclInfo {
+
+        VarDeclInfo(const VarDecl* decl) {
+            type = render_type_name(decl->getType());
+            name = decl->getNameAsString();
+        }
+
+        std::string type;
+        std::string name;
+    };
+
+    std::string codegen_shader_source(const SlicingContext& context, const KernelInfo& info) {
+        KSLICER_ASSERT(info.loops.size() == 1);
+        const LoopInfo& loop = info.loops[0];
+
+        KernelCodegen codegen;
+
+        for (auto i : context.used_structs) {
+            codegen.buffer += "struct " + i->getNameAsString() + "\n{\n";
+            for (auto field : i->fields()) {
+                codegen.buffer += "    ";
+                codegen.render_type(field->getType());
+                codegen.buffer += " ";
+                codegen.buffer += field->getNameAsString();
+                if (field->getType()->isArrayType()) {
+                    codegen.buffer += "[" + std::to_string(get_type_array_size(field->getType())) + "]";
+                }
+                codegen.buffer += ";\n";
+            }
+            codegen.buffer += "};\n";
+        }
+
+        codegen.buffer += "struct UBO\n{\n";
+
+        for (auto i : context.used_uniform_fields) {
+            codegen.buffer += "    ";
+            codegen.render_type(i->getType());
+            codegen.buffer += " ";
+            codegen.buffer += i->getNameAsString();
+            codegen.buffer += ";\n";
+        }
+
+        for (auto i : context.used_buffer_fields) {
+            codegen.buffer += "    uint " + i->getNameAsString() + "_size;\n";
+            codegen.buffer += "    uint " + i->getNameAsString() + "_capacity;\n";
+        }
+
+        codegen.buffer += "    uint dummy_last;\n";
+        codegen.buffer += "};\n";
+
+        for (auto binding : info.bindings) {
+            QualType t = binding->getType();
+            QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
+            codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
+        }
+        codegen.buffer += "StructuredBuffer<UBO> ubo;\n";
+
+        codegen.buffer += R"(                
+float4   operator*(float4x4 m, float4 v) { return mul(m,v); }
+float3   operator*(float4x4 m, float3 v) { return mul(m, float4(v,1.0f)).xyz; }
+float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
+)";
+
+        for (auto i : context.used_global_constants) {
+            codegen.buffer += "static const " + render_type_name(i->getType()) + " " + i->getNameAsString();
+            if (i->getType()->isArrayType()) {
+                codegen.buffer += "[" + std::to_string(get_type_array_size(i->getType())) + "]";
+            }
+            codegen.buffer += " = ";
+            codegen.render_expression(i->getInit());
+            codegen.buffer += ";\n";
+        }
+
+        for (auto i : context.used_functions) {
+            codegen.render_function(i);
+        }
+
+        codegen.buffer += "struct KernelArgs\n{\n";
+
+        for (size_t i = 0; i < info.decl->getNumParams(); ++i) {
+            auto p = info.decl->getParamDecl(i);
+            auto [type, name] = VarDeclInfo(p);
+            if (loop.is_regular_arg(p)) {
+                codegen.buffer += "    " + type + " " + name + ";\n";
+            }
+        }
+
+        // for (auto j : kernel["AuxArgs"]) {
+        //     codegen.buffer += "    " + j["Type"].get<std::string>() + " " + j["Name"].get<std::string>() + ";\n";
+        // }
+
+        for (auto i : loop.bounds_args) {
+            auto [type, name] = VarDeclInfo(i);
+            codegen.buffer += "    uint " + name + ";\n";
+        }
+
+        if (loop.bounds_args.size() < 2) {
+            codegen.buffer += "    uint iNumElementsY;\n";
+        }
+        if (loop.bounds_args.size() < 3) {
+            codegen.buffer += "    uint iNumElementsZ;\n";
+        }
+        codegen.buffer += "    uint tFlagsMask;\n";
+
+        codegen.buffer += "};\n";
+
+        codegen.buffer += "[shader(\"compute\")]\n";
+
+        codegen.buffer += "[numthreads(";
+        codegen.buffer += std::to_string(loop.get_work_group_size(0)) + ", ";
+        codegen.buffer += std::to_string(loop.get_work_group_size(1)) + ", ";
+        codegen.buffer += std::to_string(loop.get_work_group_size(2)) + ")]\n";
+        // codegen.buffer += "[numthreads(" + std::to_string(kernel["WGSizeX"].get<size_t>()) + ", " +
+        //                   std::to_string(kernel["WGSizeY"].get<size_t>()) + ", " +
+        //                   std::to_string(kernel["WGSizeZ"].get<size_t>()) + ")]\n";
+        codegen.buffer += "void main(uint3 a_globalTID: SV_DispatchThreadID, uint3 a_localTID : "
+                          "SV_GroupThreadID, uniform KernelArgs kgenArgs)\n";
+        // for (auto index : i.index_vars) {
+        //     codegen.buffer += index->getNameAsString() + "\n";
+        // }
+
+        codegen.buffer += "{\n";
+
+        for (size_t i = 0; i < loop.get_dimentions(); ++i) {
+            auto [type, name] = VarDeclInfo(loop.index_vars[i]);
+            codegen.buffer += "    uint " + name + " = uint(a_globalTID[" + std::to_string(i) + "]);\n";
+            // codegen.buffer += "    uint " + loop.index_vars[i]->getNameAsString() + " = uint(a_globalTID[" +
+            //                   std::to_string(i) + "]);\n";
+        }
+
+        for (size_t i = 0; i < info.decl->getNumParams(); ++i) {
+            auto p = info.decl->getParamDecl(i);
+            auto [type, name] = VarDeclInfo(p);
+            if (loop.is_bound_arg(p) || loop.is_regular_arg(p)) {
+                codegen.buffer += "    " + type + " " + name + " = kgenArgs." + name + ";\n";
+            }
+        }
+
+        // for (size_t j = 0; j < info.decl->getNumParams(); j++) {
+        //     auto p = info.decl->getParamDecl(j);
+        //     if (!p->getType()->isPointerType()) {
+        //         codegen.buffer += "    ";
+        //         codegen.buffer += render_type_name(p->getType());
+        //         codegen.buffer += " ";
+        //         codegen.buffer += p->getNameAsString();
+        //         codegen.buffer += " = ";
+        //         codegen.buffer += "kgenArgs.";
+        //         codegen.buffer += p->getNameAsString();
+        //         codegen.buffer += ";\n";
+        //     }
+        // }
+
+        codegen.buffer += "    if (";
+
+        for (size_t i = 0; i < loop.get_dimentions(); ++i) {
+            auto index_var = VarDeclInfo(loop.index_vars[i]);
+            auto bound_var = VarDeclInfo(loop.bounds_args[i]);
+            codegen.buffer += index_var.name + " < " + bound_var.name;
+            if (i + 1 < loop.get_dimentions()) {
+                codegen.buffer += " && ";
+            }
+        }
+
+        // for (size_t j = 0; j < i.index_vars.size(); j++) {
+        //     codegen.buffer += i.index_vars[j]->getNameAsString() + " < " + i.bounds_args[j]->getNameAsString();
+        //     if (j < i.index_vars.size() - 1) {
+        //         codegen.buffer += " && ";
+        //     }
+        // }
+        codegen.buffer += ")\n";
+        codegen.render_statement(loop.body, 1);
+        codegen.buffer += "}\n";
+
+        return codegen.buffer;
+    }
+
     bool codegen(std::filesystem::path kslicer_directory, const Config& config, const SlicingContext& info) {
 
         auto class_directory = config.sources[0].parent_path();
@@ -41,6 +217,9 @@ namespace kslicer {
             kernel["HasLoopFinish"] = false;
             kernel["IsIndirect"] = false;
 
+            KSLICER_ASSERT(i.loops.size() == 1);
+            const LoopInfo& loop = i.loops[0];
+
             {
                 std::string decl;
                 decl += i.decl->getNameAsString().substr(9) + "Cmd";
@@ -56,40 +235,54 @@ namespace kslicer {
                 kernel["Decl"] = decl;
             }
 
-            if (i.decl->getNameAsString().substr(6, 1) == "1") {
-                kernel["WGSizeX"] = 256;
-                kernel["WGSizeY"] = 1;
-                kernel["WGSizeZ"] = 1;
-            } else if (i.decl->getNameAsString().substr(6, 1) == "2") {
-                kernel["WGSizeX"] = 32;
-                kernel["WGSizeY"] = 8;
-                kernel["WGSizeZ"] = 1;
-            } else if (i.decl->getNameAsString().substr(6, 1) == "3") {
-                kernel["WGSizeX"] = 8;
-                kernel["WGSizeY"] = 8;
-                kernel["WGSizeZ"] = 8;
-            } else {
-                KSLICER_ASSERT(false);
-            }
+            kernel["WGSizeX"] = loop.get_work_group_size(0);
+            kernel["WGSizeY"] = loop.get_work_group_size(1);
+            kernel["WGSizeZ"] = loop.get_work_group_size(2);
+
+            // if (i.decl->getNameAsString().substr(6, 1) == "1") {
+            //     kernel["WGSizeX"] = 256;
+            //     kernel["WGSizeY"] = 1;
+            //     kernel["WGSizeZ"] = 1;
+            // } else if (i.decl->getNameAsString().substr(6, 1) == "2") {
+            //     kernel["WGSizeX"] = 32;
+            //     kernel["WGSizeY"] = 8;
+            //     kernel["WGSizeZ"] = 1;
+            // } else if (i.decl->getNameAsString().substr(6, 1) == "3") {
+            //     kernel["WGSizeX"] = 8;
+            //     kernel["WGSizeY"] = 8;
+            //     kernel["WGSizeZ"] = 8;
+            // } else {
+            //     KSLICER_ASSERT(false);
+            // }
 
             kernel["AuxArgs"] = json::array();
             for (size_t j = 0; j < i.decl->getNumParams(); j++) {
                 auto p = i.decl->getParamDecl(j);
-                if (std::find(i.bounds_args.begin(), i.bounds_args.end(), p) == i.bounds_args.end() &&
-                    !p->getType()->isPointerType()) {
+                auto [type, name] = VarDeclInfo(p);
+                if (loop.is_regular_arg(p)) {
                     auto arg = json::object();
-                    arg["Name"] = p->getNameAsString();
-                    arg["Type"] = render_type_name(p->getType());
+                    arg["Name"] = name;
+                    arg["Type"] = type;
                     kernel["AuxArgs"].push_back(arg);
                 }
+                // if (std::find(i.bounds_args.begin(), i.bounds_args.end(), p) == i.bounds_args.end() &&
+                //     !p->getType()->isPointerType()) {
+                //     auto arg = json::object();
+                //     arg["Name"] = p->getNameAsString();
+                //     arg["Type"] = render_type_name(p->getType());
+                //     kernel["AuxArgs"].push_back(arg);
+                // }
             }
 
             kernel["SmplX"] = true;
             kernel["SmplY"] = true;
             kernel["SmplZ"] = true;
-            kernel["tidX"] = i.bounds_args.size() > 0 ? i.bounds_args[0]->getNameAsString() : "1";
-            kernel["tidY"] = i.bounds_args.size() > 1 ? i.bounds_args[1]->getNameAsString() : "1";
-            kernel["tidZ"] = i.bounds_args.size() > 2 ? i.bounds_args[2]->getNameAsString() : "1";
+            kernel["tidX"] = loop.get_dimentions() > 0 ? loop.bounds_args[0]->getNameAsString() : "1";
+            kernel["tidY"] = loop.get_dimentions() > 1 ? loop.bounds_args[1]->getNameAsString() : "1";
+            kernel["tidZ"] = loop.get_dimentions() > 2 ? loop.bounds_args[2]->getNameAsString() : "1";
+            // kernel["tidX"] = i.bounds_args.size() > 0 ? i.bounds_args[0]->getNameAsString() : "1";
+            // kernel["tidY"] = i.bounds_args.size() > 1 ? i.bounds_args[1]->getNameAsString() : "1";
+            // kernel["tidZ"] = i.bounds_args.size() > 2 ? i.bounds_args[2]->getNameAsString() : "1";
             kernel["EnableBlockExpansion"] = false;
 
             auto args = json::array();
@@ -107,134 +300,144 @@ namespace kslicer {
             kernel["IsRTV"] = false;
 
             {
-                KernelCodegen codegen;
+                //                 KernelCodegen codegen;
 
-                for (auto i : info.used_structs) {
-                    codegen.buffer += "struct " + i->getNameAsString() + "\n{\n";
-                    for (auto field : i->fields()) {
-                        codegen.buffer += "    ";
-                        codegen.render_type(field->getType());
-                        codegen.buffer += " ";
-                        codegen.buffer += field->getNameAsString();
-                        if (field->getType()->isArrayType()) {
-                            codegen.buffer += "[" + std::to_string(get_type_array_size(field->getType())) + "]";
-                        }
-                        codegen.buffer += ";\n";
-                    }
-                    codegen.buffer += "};\n";
-                }
+                //                 for (auto i : info.used_structs) {
+                //                     codegen.buffer += "struct " + i->getNameAsString() + "\n{\n";
+                //                     for (auto field : i->fields()) {
+                //                         codegen.buffer += "    ";
+                //                         codegen.render_type(field->getType());
+                //                         codegen.buffer += " ";
+                //                         codegen.buffer += field->getNameAsString();
+                //                         if (field->getType()->isArrayType()) {
+                //                             codegen.buffer += "[" +
+                //                             std::to_string(get_type_array_size(field->getType())) + "]";
+                //                         }
+                //                         codegen.buffer += ";\n";
+                //                     }
+                //                     codegen.buffer += "};\n";
+                //                 }
 
-                codegen.buffer += "struct UBO\n{\n";
+                //                 codegen.buffer += "struct UBO\n{\n";
 
-                for (auto i : info.used_uniform_fields) {
-                    codegen.buffer += "    ";
-                    codegen.render_type(i->getType());
-                    codegen.buffer += " ";
-                    codegen.buffer += i->getNameAsString();
-                    codegen.buffer += ";\n";
-                }
+                //                 for (auto i : info.used_uniform_fields) {
+                //                     codegen.buffer += "    ";
+                //                     codegen.render_type(i->getType());
+                //                     codegen.buffer += " ";
+                //                     codegen.buffer += i->getNameAsString();
+                //                     codegen.buffer += ";\n";
+                //                 }
 
-                for (auto i : info.used_buffer_fields) {
-                    codegen.buffer += "    uint " + i->getNameAsString() + "_size;\n";
-                    codegen.buffer += "    uint " + i->getNameAsString() + "_capacity;\n";
-                }
+                //                 for (auto i : info.used_buffer_fields) {
+                //                     codegen.buffer += "    uint " + i->getNameAsString() + "_size;\n";
+                //                     codegen.buffer += "    uint " + i->getNameAsString() + "_capacity;\n";
+                //                 }
 
-                codegen.buffer += "    uint dummy_last;\n";
-                codegen.buffer += "};\n";
+                //                 codegen.buffer += "    uint dummy_last;\n";
+                //                 codegen.buffer += "};\n";
 
-                for (auto binding : i.bindings) {
-                    QualType t = binding->getType();
-                    QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
-                    codegen.buffer +=
-                        "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
-                }
-                codegen.buffer += "StructuredBuffer<UBO> ubo;\n";
+                //                 for (auto binding : i.bindings) {
+                //                     QualType t = binding->getType();
+                //                     QualType u = t->isPointerType() ? t->getPointeeType() :
+                //                     get_vector_specialization_type(t); codegen.buffer +=
+                //                         "RWStructuredBuffer<" + render_type_name(u) + "> " +
+                //                         binding->getNameAsString() + ";\n";
+                //                 }
+                //                 codegen.buffer += "StructuredBuffer<UBO> ubo;\n";
 
-                codegen.buffer += R"(                
-float4   operator*(float4x4 m, float4 v) { return mul(m,v); }
-float3   operator*(float4x4 m, float3 v) { return mul(m, float4(v,1.0f)).xyz; }
-float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
-)";
+                //                 codegen.buffer += R"(
+                // float4   operator*(float4x4 m, float4 v) { return mul(m,v); }
+                // float3   operator*(float4x4 m, float3 v) { return mul(m, float4(v,1.0f)).xyz; }
+                // float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
+                // )";
 
-                for (auto i : info.used_global_constants) {
-                    codegen.buffer += "static const " + render_type_name(i->getType()) + " " + i->getNameAsString();
-                    if (i->getType()->isArrayType()) {
-                        codegen.buffer += "[" + std::to_string(get_type_array_size(i->getType())) + "]";
-                    }
-                    codegen.buffer += " = ";
-                    codegen.render_expression(i->getInit());
-                    codegen.buffer += ";\n";
-                }
+                //                 for (auto i : info.used_global_constants) {
+                //                     codegen.buffer += "static const " + render_type_name(i->getType()) + " " +
+                //                     i->getNameAsString(); if (i->getType()->isArrayType()) {
+                //                         codegen.buffer += "[" + std::to_string(get_type_array_size(i->getType())) +
+                //                         "]";
+                //                     }
+                //                     codegen.buffer += " = ";
+                //                     codegen.render_expression(i->getInit());
+                //                     codegen.buffer += ";\n";
+                //                 }
 
-                for (auto i : info.used_functions) {
-                    codegen.render_function(i);
-                }
+                //                 for (auto i : info.used_functions) {
+                //                     codegen.render_function(i);
+                //                 }
 
-                codegen.buffer += "struct KernelArgs\n{\n";
+                //                 codegen.buffer += "struct KernelArgs\n{\n";
 
-                for (auto j : kernel["AuxArgs"]) {
-                    codegen.buffer +=
-                        "    " + j["Type"].get<std::string>() + " " + j["Name"].get<std::string>() + ";\n";
-                }
+                //                 for (auto j : kernel["AuxArgs"]) {
+                //                     codegen.buffer +=
+                //                         "    " + j["Type"].get<std::string>() + " " + j["Name"].get<std::string>() +
+                //                         ";\n";
+                //                 }
 
-                for (auto j : i.bounds_args) {
-                    codegen.buffer += "    uint " + j->getNameAsString() + ";\n";
-                }
+                //                 for (auto j : i.bounds_args) {
+                //                     codegen.buffer += "    uint " + j->getNameAsString() + ";\n";
+                //                 }
 
-                if (i.bounds_args.size() < 2) {
-                    codegen.buffer += "    uint iNumElementsY;\n";
-                }
-                if (i.bounds_args.size() < 3) {
-                    codegen.buffer += "    uint iNumElementsZ;\n";
-                }
-                codegen.buffer += "    uint tFlagsMask;\n";
+                //                 if (i.bounds_args.size() < 2) {
+                //                     codegen.buffer += "    uint iNumElementsY;\n";
+                //                 }
+                //                 if (i.bounds_args.size() < 3) {
+                //                     codegen.buffer += "    uint iNumElementsZ;\n";
+                //                 }
+                //                 codegen.buffer += "    uint tFlagsMask;\n";
 
-                codegen.buffer += "};\n";
+                //                 codegen.buffer += "};\n";
 
-                codegen.buffer += "[shader(\"compute\")]\n";
-                codegen.buffer += "[numthreads(" + std::to_string(kernel["WGSizeX"].get<size_t>()) + ", " +
-                                  std::to_string(kernel["WGSizeY"].get<size_t>()) + ", " +
-                                  std::to_string(kernel["WGSizeZ"].get<size_t>()) + ")]\n";
-                codegen.buffer += "void main(uint3 a_globalTID: SV_DispatchThreadID, uint3 a_localTID : "
-                                  "SV_GroupThreadID, uniform KernelArgs kgenArgs)\n";
-                // for (auto index : i.index_vars) {
-                //     codegen.buffer += index->getNameAsString() + "\n";
-                // }
+                //                 codegen.buffer += "[shader(\"compute\")]\n";
+                //                 codegen.buffer += "[numthreads(" + std::to_string(kernel["WGSizeX"].get<size_t>()) +
+                //                 ", " +
+                //                                   std::to_string(kernel["WGSizeY"].get<size_t>()) + ", " +
+                //                                   std::to_string(kernel["WGSizeZ"].get<size_t>()) + ")]\n";
+                //                 codegen.buffer += "void main(uint3 a_globalTID: SV_DispatchThreadID, uint3 a_localTID
+                //                 : "
+                //                                   "SV_GroupThreadID, uniform KernelArgs kgenArgs)\n";
+                //                 // for (auto index : i.index_vars) {
+                //                 //     codegen.buffer += index->getNameAsString() + "\n";
+                //                 // }
 
-                codegen.buffer += "{\n";
+                //                 codegen.buffer += "{\n";
 
-                for (size_t j = 0; j < i.index_vars.size(); j++) {
-                    codegen.buffer += "    uint " + i.index_vars[j]->getNameAsString() + " = uint(a_globalTID[" +
-                                      std::to_string(j) + "]);\n";
-                }
+                //                 for (size_t j = 0; j < i.index_vars.size(); j++) {
+                //                     codegen.buffer += "    uint " + i.index_vars[j]->getNameAsString() + " =
+                //                     uint(a_globalTID[" +
+                //                                       std::to_string(j) + "]);\n";
+                //                 }
 
-                for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-                    auto p = i.decl->getParamDecl(j);
-                    if (!p->getType()->isPointerType()) {
-                        codegen.buffer += "    ";
-                        codegen.buffer += render_type_name(p->getType());
-                        codegen.buffer += " ";
-                        codegen.buffer += p->getNameAsString();
-                        codegen.buffer += " = ";
-                        codegen.buffer += "kgenArgs.";
-                        codegen.buffer += p->getNameAsString();
-                        codegen.buffer += ";\n";
-                    }
-                }
+                //                 for (size_t j = 0; j < i.decl->getNumParams(); j++) {
+                //                     auto p = i.decl->getParamDecl(j);
+                //                     if (!p->getType()->isPointerType()) {
+                //                         codegen.buffer += "    ";
+                //                         codegen.buffer += render_type_name(p->getType());
+                //                         codegen.buffer += " ";
+                //                         codegen.buffer += p->getNameAsString();
+                //                         codegen.buffer += " = ";
+                //                         codegen.buffer += "kgenArgs.";
+                //                         codegen.buffer += p->getNameAsString();
+                //                         codegen.buffer += ";\n";
+                //                     }
+                //                 }
 
-                codegen.buffer += "    if (";
-                for (size_t j = 0; j < i.index_vars.size(); j++) {
-                    codegen.buffer += i.index_vars[j]->getNameAsString() + " < " + i.bounds_args[j]->getNameAsString();
-                    if (j < i.index_vars.size() - 1) {
-                        codegen.buffer += " && ";
-                    }
-                }
-                codegen.buffer += ")\n";
-                codegen.render_statement(i.body, 1);
-                codegen.buffer += "}\n";
+                //                 codegen.buffer += "    if (";
+                //                 for (size_t j = 0; j < i.index_vars.size(); j++) {
+                //                     codegen.buffer += i.index_vars[j]->getNameAsString() + " < " +
+                //                     i.bounds_args[j]->getNameAsString(); if (j < i.index_vars.size() - 1) {
+                //                         codegen.buffer += " && ";
+                //                     }
+                //                 }
+                //                 codegen.buffer += ")\n";
+                //                 codegen.render_statement(i.body, 1);
+                //                 codegen.buffer += "}\n";
+
+                auto shader_source = codegen_shader_source(info, i);
+
                 std::filesystem::create_directories(config.shaders_directory);
                 (void)write_entire_text_file(config.shaders_directory / (i.decl->getNameAsString() + ".slang"),
-                                             codegen.buffer);
+                                             shader_source);
                 build_cmds += "slangc " + (i.decl->getNameAsString() + ".slang") + " -o " +
                               (i.decl->getNameAsString() + ".comp") + ".spv" + " -warnings-disable 39001\n";
             }
