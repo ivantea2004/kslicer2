@@ -34,4 +34,26 @@ namespace kslicer {
         return nullptr;
     }
 
+    MatchKernelForLoop match_kernel_for_loop(const ForStmt* stmt) {
+
+        if (auto init = stmt->getInit()) {
+            if (auto decl = dyn_cast<DeclStmt>(init)->getSingleDecl()) {
+                auto index_var = dyn_cast<VarDecl>(decl);
+                if (auto cond = stmt->getCond()) {
+                    if (auto bin = dyn_cast<BinaryOperator>(cond)) {
+                        if (bin->getOpcodeStr() == "<") {
+                            auto bound_expr = bin->getRHS()->IgnoreParenImpCasts();
+                            if (auto ref = dyn_cast<DeclRefExpr>(bound_expr)) {
+                                auto bound_var = dyn_cast<ParmVarDecl>(ref->getDecl());
+                                return {index_var, bound_var};
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return {};
+    }
+
 } // namespace kslicer

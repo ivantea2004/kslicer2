@@ -1,5 +1,6 @@
 #include "kslicer/core/slicing_context.hpp"
 #include "kslicer/utils.hpp"
+#include "kslicer/utils/assert.hpp"
 #include "kslicer/utils/diagnostics.hpp"
 #include "kslicer/utils/match.hpp"
 #include "kslicer/utils/recursive_statement_iterator.hpp"
@@ -21,22 +22,6 @@ namespace kslicer {
                 if (control_function.decl == def)
                     return &control_function;
         }
-        return nullptr;
-    }
-
-    const ParmVarDecl* get_for_loop_bound(const ForStmt* stmt) {
-        auto cond = stmt->getCond();
-        if (auto expr = dyn_cast<BinaryOperator>(cond)) {
-            auto op = expr->getOpcodeStr();
-            if (op == "<") {
-                auto bound = expr->getRHS()->IgnoreParenImpCasts();
-                if (auto ref = dyn_cast<DeclRefExpr>(bound)) {
-                    if (auto var = dyn_cast<ParmVarDecl>(ref->getDecl()))
-                        return var;
-                }
-            }
-        }
-        diagnostic(Error("invalid for loop condition"), cond->getExprLoc());
         return nullptr;
     }
 
@@ -144,28 +129,42 @@ namespace kslicer {
             }
         }
 
-        for (auto stmt : decl->getBody()->children()) {
-            if (auto for1 = dyn_cast<ForStmt>(stmt)) {
-                info.index_vars.push_back(dyn_cast<VarDecl>(dyn_cast<DeclStmt>(for1->getInit())->getSingleDecl()));
-                info.bounds_args.push_back(get_for_loop_bound(for1));
-                info.body = for1->getBody();
-                for (auto stmt : for1->getBody()->children()) {
-                    if (auto for2 = dyn_cast<ForStmt>(stmt)) {
-                        info.index_vars.push_back(
-                            dyn_cast<VarDecl>(dyn_cast<DeclStmt>(for2->getInit())->getSingleDecl()));
-                        info.bounds_args.push_back(get_for_loop_bound(for2));
-                        info.body = for2->getBody();
-                        for (auto stmt : for2->getBody()->children()) {
-                            if (auto for3 = dyn_cast<ForStmt>(stmt)) {
-                                info.index_vars.push_back(
-                                    dyn_cast<VarDecl>(dyn_cast<DeclStmt>(for3->getInit())->getSingleDecl()));
-                                info.bounds_args.push_back(get_for_loop_bound(for3));
-                                info.body = for3->getBody();
-                            }
+        {
+            auto loops = get_statement_children(decl->getBody());
+            KSLICER_ASSERT(loops.size() == 1);
+
+            auto stmt = loops[0];
+
+            while (auto for_ = dyn_cast<ForStmt>(stmt)) {
+                if (auto [index, bound] = match_kernel_for_loop(for_); index && bound) {
+                    info.index_vars.push_back(index);
+                    info.bounds_args.push_back(bound);
+                    auto body = for_->getBody();
+                    if (auto comp = dyn_cast<CompoundStmt>(body)) {
+                        auto children = get_statement_children(comp);
+                        if (children.size() == 1) {
+                            stmt = children[0];
+                        } else {
+                            stmt = comp;
+                            break;
                         }
+                    } else {
+                        stmt = body;
+                    }
+                } else {
+                    diagnostic(Error("expected proper for loop"), for_->getBeginLoc());
+                }
+            }
+
+            for (auto i : traverse_statement(stmt)) {
+                if (auto for_ = dyn_cast<ForStmt>(i)) {
+                    if (auto [index, bound] = match_kernel_for_loop(for_); index && bound) {
+                        diagnostic(Warning("for loop looks like top level, but it is not"), for_->getBeginLoc());
                     }
                 }
             }
+
+            info.body = stmt;
         }
 
         auto add_used_function = [&](auto decl) {
