@@ -211,6 +211,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["Name"] = i.decl->getNameAsString().substr(9);
             kernel["OriginalName"] = i.decl->getNameAsString();
             kernel["IsMega"] = false;
+            kernel["IsGraphics"] = false;
             kernel["UseRayGen"] = false;
             kernel["FinishRed"] = false;
             kernel["HasLoopInit"] = false;
@@ -1081,6 +1082,10 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
         data["HasHashMaps"] = false;
         data["HashMapSubgroups"] = false;
+        data["HasGraphics"] = false;
+        data["GPDynamicRendering"] = false;
+        data["HasGPIndirect"] = false;
+        data["GlobalUseCoopMat"] = false;
 
         data["NNWeights"] = json::array();
         data["GlobalUseCoopVec"] = false;
