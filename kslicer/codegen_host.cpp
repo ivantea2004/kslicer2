@@ -6,6 +6,7 @@
 #include "kslicer/utils/compiler_instance.hpp"
 #include "kslicer/utils/diagnostics.hpp"
 #include "kslicer/utils/io.hpp"
+#include "kslicer/utils/match.hpp"
 #include "kslicer/utils/template_rendering.hpp"
 #include <clang/AST/AST.h>
 #include <clang/AST/Attr.h>
@@ -27,6 +28,22 @@ namespace kslicer {
         std::string type;
         std::string name;
     };
+
+    std::string get_size_annotation(const ParmVarDecl* p) {
+        std::string size_value;
+        for (const AnnotateAttr* attr : p->specific_attrs<AnnotateAttr>()) {
+            if (attr->getAnnotation() == StringRef{"kslicer::size"}) {
+                KSLICER_ASSERT(attr->args_size() == 1);
+                const StringLiteral* value = dyn_cast<StringLiteral>(*attr->args_begin());
+                KSLICER_ASSERT(value);
+                std::string text = string_from_source_range(value->getSourceRange());
+                return text.substr(1, text.length() - 2);
+            }
+        }
+
+        diagnostic(Error("missing size annotation"), p->getLocation());
+        return "MISSING";
+    }
 
     std::string codegen_shader_source(const SlicingContext& context, const KernelInfo& info) {
         KSLICER_ASSERT(info.loops.size() == 1);
@@ -485,92 +502,127 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
         // size_t ds_id = 0;
         data["MainFunctions"] = json::array();
-        for (auto i : info.control_functions) {
+        for (auto control_function : info.control_functions) {
+            auto decl = control_function.decl;
+            std::string name = decl->getNameAsString();
             auto out = json::object();
             out["IsRTV"] = false;
             out["IsMega"] = false;
             out["LocalVarsBuffersDecl"] = {};
-            out["Name"] = i.decl->getNameAsString();
-            out["ReturnType"] = render_type_name(i.decl->getReturnType());
+            out["Name"] = name;
+            out["ReturnType"] = render_type_name(decl->getReturnType());
 
-            std::string decl;
+            std::string args_sequence;
+            std::string args_decls_sequence;
 
-            auto in_outs = json::array();
-            for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-                auto v = i.decl->getParamDecl(j);
-                decl += render_type_name(v->getType());
-                decl += " ";
-                decl += v->getNameAsString();
-                if (j < i.decl->getNumParams() - 1)
-                    decl += ", ";
-                if (v->getType()->isPointerType()) {
-                    auto var = json::object();
-                    var["IsTexture"] = false;
-                    var["Name"] = v->getNameAsString();
-                    in_outs.push_back(var);
+            for (size_t i = 0; i < decl->getNumParams(); ++i) {
+                auto p = decl->getParamDecl(i);
+                auto [type, name] = VarDeclInfo(p);
+
+                args_decls_sequence += type + " " + name;
+                args_decls_sequence += i + 1 < decl->getNumParams() ? ", " : "";
+
+                args_sequence += name;
+                args_sequence += i + 1 < decl->getNumParams() ? ", " : "";
+            }
+
+            out["InOutVars"] = json::array();
+            for (size_t i = 0; i < decl->getNumParams(); ++i) {
+                auto p = decl->getParamDecl(i);
+                if (p->getType()->isPointerType()) {
+                    auto in_out_var = json::object();
+                    in_out_var["IsTexture"] = false;
+                    in_out_var["Name"] = p->getNameAsString();
+                    out["InOutVars"].push_back(in_out_var);
                 }
             }
-            out["DeclOrig"] = i.decl->getNameAsString() + "(" + decl + ")";
-            out["Decl"] = i.decl->getNameAsString() + "Cmd(VkCommandBuffer a_commandBuffer, " + decl + ")";
+
+            // std::string decl;
+
+            // auto in_outs = json::array();
+            // for (size_t j = 0; j < i.decl->getNumParams(); j++) {
+            //     auto v = i.decl->getParamDecl(j);
+            //     decl += render_type_name(v->getType());
+            //     decl += " ";
+            //     decl += v->getNameAsString();
+            //     if (j < i.decl->getNumParams() - 1)
+            //         decl += ", ";
+            //     if (v->getType()->isPointerType()) {
+            //         auto var = json::object();
+            //         var["IsTexture"] = false;
+            //         var["Name"] = v->getNameAsString();
+            //         in_outs.push_back(var);
+            //     }
+            // }
+            out["DeclOrig"] = name + "(" + args_decls_sequence + ")";
+            out["Decl"] = name + "Cmd(VkCommandBuffer a_commandBuffer, " + args_sequence + ")";
             out["MainFuncDeclCmd"] = out["Decl"];
-            out["InOutVars"] = in_outs;
+            // out["InOutVars"] = in_outs;
             out["OverrideMe"] = true;
 
-            ControlFunctionCodegen codegen(info, i.decl, descriptor_sets_count);
-            codegen.render_statement(i.decl->getBody(), 0);
+            ControlFunctionCodegen codegen(info, decl, descriptor_sets_count);
+            codegen.render_statement(decl->getBody(), 0);
             out["MainFuncTextCmd"] = codegen.buffer;
 
             out["FullImpl"] = json::object();
+            out["FullImpl"]["ArgsOnCall"] = args_sequence;
             out["FullImpl"]["InputData"] = json::array();
             out["FullImpl"]["OutputData"] = json::array();
-            std::string in_out = "";
-            for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-                auto p = i.decl->getParamDecl(j);
+
+            std::string in_out_args_sequence;
+            for (size_t i = 0; i < decl->getNumParams(); ++i) {
+                auto p = decl->getParamDecl(i);
                 if (p->getType()->isPointerType()) {
-                    bool found_size_annotation = false;
-                    std::string size_value;
-                    for (const AnnotateAttr* attr : p->specific_attrs<AnnotateAttr>()) {
-                        if (attr->getAnnotation() == StringRef{"kslicer::size"}) {
-                            KSLICER_ASSERT(attr->args_size() == 1);
-                            const StringLiteral* value = dyn_cast<StringLiteral>(*attr->args_begin());
-                            KSLICER_ASSERT(value);
-                            std::string text = string_from_source_range(value->getSourceRange());
-                            text = text.substr(1, text.length() - 2);
-                            outs() << i.decl->getNameAsString() << ": " << p->getNameAsString() << ".size = " << text
-                                   << "\n";
-                            size_value = text;
-                            found_size_annotation = true;
-                        }
-                    }
+                    // bool found_size_annotation = false;
+                    // std::string size_value;
+                    // for (const AnnotateAttr* attr : p->specific_attrs<AnnotateAttr>()) {
+                    //     if (attr->getAnnotation() == StringRef{"kslicer::size"}) {
+                    //         KSLICER_ASSERT(attr->args_size() == 1);
+                    //         const StringLiteral* value = dyn_cast<StringLiteral>(*attr->args_begin());
+                    //         KSLICER_ASSERT(value);
+                    //         std::string text = string_from_source_range(value->getSourceRange());
+                    //         text = text.substr(1, text.length() - 2);
+                    //         outs() << i.decl->getNameAsString() << ": " << p->getNameAsString() << ".size = " << text
+                    //                << "\n";
+                    //         size_value = text;
+                    //         found_size_annotation = true;
+                    //     }
+                    // }
 
-                    if (!found_size_annotation) {
-                        diagnostic(Error("missing size annotation"), p->getLocation());
-                    }
+                    // if (!found_size_annotation) {
+                    //     diagnostic(Error("missing size annotation"), p->getLocation());
+                    // }
 
+                    auto size_value = get_size_annotation(p);
                     auto var = json::object();
                     var["IsTexture"] = false;
                     var["Name"] = p->getNameAsString();
                     var["DataSize"] = size_value;
                     var["DataType"] = render_type_name(p->getType()->getPointeeType());
-                    out["FullImpl"]["OutputData"].push_back(var);
-                    in_out += p->getNameAsString() + "GPU" + ", 0, ";
+                    in_out_args_sequence += p->getNameAsString() + "GPU" + ", 0, ";
+
+                    if (p->getType()->getPointeeType().hasQualifiers()) {
+                        out["FullImpl"]["InputData"].push_back(var);
+                    } else {
+                        out["FullImpl"]["OutputData"].push_back(var);
+                    }
                 }
             }
-            out["FullImpl"]["ArgsOnSetInOut"] = in_out + "0";
+            out["FullImpl"]["ArgsOnSetInOut"] = in_out_args_sequence + " 0";
             out["FullImpl"]["HasImages"] = false;
             {
-                std::string args;
-                for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-                    args += i.decl->getParamDecl(j)->getNameAsString();
-                    if (j < i.decl->getNumParams() - 1)
-                        args += ", ";
-                }
-                out["FullImpl"]["ArgsOnCall"] = args;
+                // std::string args;
+                // for (size_t j = 0; j < i.decl->getNumParams(); j++) {
+                //     args += i.decl->getParamDecl(j)->getNameAsString();
+                //     if (j < i.decl->getNumParams() - 1)
+                //         args += ", ";
+                // }
+                // out["FullImpl"]["ArgsOnCall"] = args;
             }
 
             out["DescriptorSets"] = json::array();
 
-            for (auto call_expr : i.kernel_calls) {
+            for (auto call_expr : control_function.kernel_calls) {
                 const KernelInfo* kernel = info.get_kernel(call_expr->getMethodDecl());
                 auto ds = json::object();
                 ds["Id"] = descriptor_sets_count++;
@@ -584,38 +636,66 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
                 size_t index = 0;
 
+                auto add_buffer = [&](std::string name) {
+                    auto arg = json::object();
+                    arg["IsTexture"] = false;
+                    arg["IsTextureArray"] = false;
+                    arg["IsAccelStruct"] = false;
+                    arg["Id"] = index++;
+                    arg["Name"] = name;
+                    descriptors_count++;
+                    ds["Args"].push_back(arg);
+                };
+
                 for (size_t j = 0; j < call_expr->getNumArgs(); j++) {
                     auto arg = call_expr->getArg(j)->IgnoreParenImpCasts();
-                    if (auto mcall = dyn_cast<CXXMemberCallExpr>(arg)) {
-                        auto obj = mcall->getImplicitObjectArgument()->IgnoreParenImpCasts();
-                        if (auto member = dyn_cast<MemberExpr>(obj)) {
-                            if (dyn_cast<CXXThisExpr>(member->getBase())) {
-                                if (mcall->getMethodDecl()->getNameAsString() == "data") {
-                                    // note_found(mcall->getExprLoc(), "method call");
-                                    // member->getMemberDecl()
-                                    auto arg = json::object();
-                                    arg["IsTexture"] = false;
-                                    arg["IsTextureArray"] = false;
-                                    arg["IsAccelStruct"] = false;
-                                    arg["Id"] = index++;
-                                    arg["Name"] = "m_vdata." + member->getMemberDecl()->getNameAsString();
-                                    descriptors_count++;
-                                    ds["Args"].push_back(arg);
-                                }
-                            }
+                    if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
+                        if (method->getNameAsString() == "data") {
+                            add_buffer("m_vdata." + buffer->getNameAsString());
+                            // auto arg = json::object();
+                            // arg["IsTexture"] = false;
+                            // arg["IsTextureArray"] = false;
+                            // arg["IsAccelStruct"] = false;
+                            // arg["Id"] = index++;
+                            // arg["Name"] = "m_vdata." + buffer->getNameAsString();
+                            // descriptors_count++;
+                            // ds["Args"].push_back(arg);
+                        } else {
+                            diagnostic(Error("expected .data()"), arg->getExprLoc());
                         }
-                    } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
+                    }
+                    // if (auto mcall = dyn_cast<CXXMemberCallExpr>(arg)) {
+                    //     auto obj = mcall->getImplicitObjectArgument()->IgnoreParenImpCasts();
+                    //     if (auto member = dyn_cast<MemberExpr>(obj)) {
+                    //         if (dyn_cast<CXXThisExpr>(member->getBase())) {
+                    //             if (mcall->getMethodDecl()->getNameAsString() == "data") {
+                    //                 // note_found(mcall->getExprLoc(), "method call");
+                    //                 // member->getMemberDecl()
+                    //                 auto arg = json::object();
+                    //                 arg["IsTexture"] = false;
+                    //                 arg["IsTextureArray"] = false;
+                    //                 arg["IsAccelStruct"] = false;
+                    //                 arg["Id"] = index++;
+                    //                 arg["Name"] = "m_vdata." + member->getMemberDecl()->getNameAsString();
+                    //                 descriptors_count++;
+                    //                 ds["Args"].push_back(arg);
+                    //             }
+                    //         }
+                    //     }
+                    //}
+                    else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
                         if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
                             if (p->getType()->isPointerType()) {
+                                add_buffer(control_function.decl->getNameAsString() + "_local." + p->getNameAsString());
                                 // note_found(p->getLocation(), "uses arg");
-                                auto arg = json::object();
-                                arg["IsTexture"] = false;
-                                arg["IsTextureArray"] = false;
-                                arg["IsAccelStruct"] = false;
-                                arg["Id"] = index++;
-                                arg["Name"] = i.decl->getNameAsString() + "_local." + p->getNameAsString();
-                                descriptors_count++;
-                                ds["Args"].push_back(arg);
+                                // auto arg = json::object();
+                                // arg["IsTexture"] = false;
+                                // arg["IsTextureArray"] = false;
+                                // arg["IsAccelStruct"] = false;
+                                // arg["Id"] = index++;
+                                // arg["Name"] = i.decl->getNameAsString() + "_local." + p->getNameAsString();
+                                // descriptors_count++;
+                                // ds["Args"].push_back(arg);
                             }
                         }
                     }
@@ -625,14 +705,15 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                     if (!dyn_cast<FieldDecl>(binding)) {
                         continue;
                     }
-                    auto arg = json::object();
-                    arg["IsTexture"] = false;
-                    arg["IsTextureArray"] = false;
-                    arg["IsAccelStruct"] = false;
-                    arg["Id"] = index++;
-                    arg["Name"] = "m_vdata." + binding->getNameAsString();
-                    descriptors_count++;
-                    ds["Args"].push_back(arg);
+                    add_buffer("m_vdata." + binding->getNameAsString());
+                    // auto arg = json::object();
+                    // arg["IsTexture"] = false;
+                    // arg["IsTextureArray"] = false;
+                    // arg["IsAccelStruct"] = false;
+                    // arg["Id"] = index++;
+                    // arg["Name"] = "m_vdata." + binding->getNameAsString();
+                    // descriptors_count++;
+                    // ds["Args"].push_back(arg);
                 }
                 // outs() << ds["Args"].size() << "\n";
                 ds["ArgNumber"] = index;

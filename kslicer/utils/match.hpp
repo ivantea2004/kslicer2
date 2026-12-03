@@ -18,6 +18,13 @@ namespace kslicer {
     const clang::CXXMethodDecl* match_this_method_call(const clang::Stmt* stmt);
     const clang::FieldDecl* match_this_field_access(const clang::Stmt* stmt);
 
+    struct ThisVectorMemberMethodCall {
+        const clang::FieldDecl* vector_member;
+        const clang::CXXMethodDecl* method;
+    };
+
+    const ThisVectorMemberMethodCall match_this_vector_member_method_call(const clang::Stmt* stmt);
+
     struct MatchKernelForLoop {
         const clang::VarDecl* index_var;
         const clang::ParmVarDecl* bound_var;

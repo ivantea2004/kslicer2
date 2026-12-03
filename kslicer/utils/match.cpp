@@ -34,6 +34,15 @@ namespace kslicer {
         return nullptr;
     }
 
+    const ThisVectorMemberMethodCall match_this_vector_member_method_call(const clang::Stmt* stmt) {
+        if (auto call = dyn_cast<CXXMemberCallExpr>(stmt)) {
+            if (auto field = match_this_field_access(call->getImplicitObjectArgument()->IgnoreParenImpCasts())) {
+                return {field, call->getMethodDecl()};
+            }
+        }
+        return {};
+    }
+
     MatchKernelForLoop match_kernel_for_loop(const ForStmt* stmt) {
 
         if (auto init = stmt->getInit()) {
