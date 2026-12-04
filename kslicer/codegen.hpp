@@ -13,8 +13,9 @@ namespace kslicer {
         std::string buffer;
 
         void render_type(QualType type);
+        void render_variable_declaration(const VarDecl* var);
         void render_expression(const Expr* expr);
-        void render_statement(const Stmt* stmt, size_t indent, bool newline = true);
+        void render_statement(const Stmt* stmt, size_t depth);
         void render_function(const FunctionDecl* function);
 
     protected:
@@ -22,10 +23,10 @@ namespace kslicer {
         virtual void render_field_access(const MemberExpr* expr_);
         virtual void render_method_call(const CXXMemberCallExpr* expr_);
 
-        void emit_indent(size_t indent);
-        void emit(std::string str);
-        void emit(llvm::StringRef str);
-        void emit(const char*);
+        void render_indent(size_t depth);
+        void render_text(std::string str);
+        void render_text(llvm::StringRef str);
+        void render_text(const char*);
     };
 
     class ControlFunctionCodegen : public Codegen {
