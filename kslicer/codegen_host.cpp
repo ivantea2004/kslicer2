@@ -339,7 +339,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             }
 
             out["DeclOrig"] = name + "(" + args_decls_sequence + ")";
-            out["Decl"] = name + "Cmd(VkCommandBuffer a_commandBuffer, " + args_sequence + ")";
+            out["Decl"] = name + "Cmd(VkCommandBuffer a_commandBuffer, " + args_decls_sequence + ")";
             out["MainFuncDeclCmd"] = out["Decl"];
             out["OverrideMe"] = true;
 
