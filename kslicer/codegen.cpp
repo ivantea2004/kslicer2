@@ -2,6 +2,7 @@
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/assert.hpp"
 #include "kslicer/utils/diagnostics.hpp"
+#include "kslicer/utils/match.hpp"
 
 namespace kslicer {
 
@@ -19,41 +20,38 @@ namespace kslicer {
 
     void Codegen::render_type(QualType type) { render_text(render_type_name(type)); }
 
-    // std::string Codegen::resolve_uniform_member(std::string name) { return name; }
+    // void Codegen::render_method_call(const CXXMemberCallExpr* expr) {
+    //     if (auto method = match_this_method_call(expr)) {
 
-    // std::string Codegen::resolve_function_param(std::string name) { return name; }
+    //     } else {
 
-    // std::string Codegen::resolve_buffer_member(std::string name) { return name; }
+    //     }
+    //     if (!dyn_cast<CXXThisExpr>(expr->getImplicitObjectArgument())) {
+    //         render_expression(expr->getImplicitObjectArgument());
+    //         render_text(".");
+    //     }
+    //     render_text(expr->getMethodDecl()->getNameAsString());
+    //     render_text("(");
+    //     for (size_t i = 0; i < expr->getNumArgs(); i++) {
+    //         render_expression(expr->getArg(i));
+    //         if (i < expr->getNumArgs() - 1)
+    //             render_text(", ");
+    //     }
+    //     render_text(")");
+    // }
 
-    void Codegen::render_function_param(const ParmVarDecl* param) { render_text(param->getNameAsString()); }
-
-    void Codegen::render_method_call(const CXXMemberCallExpr* expr) {
-        if (!dyn_cast<CXXThisExpr>(expr->getImplicitObjectArgument())) {
-            render_expression(expr->getImplicitObjectArgument());
-            render_text(".");
-        }
-        render_text(expr->getMethodDecl()->getNameAsString());
-        render_text("(");
-        for (size_t i = 0; i < expr->getNumArgs(); i++) {
-            render_expression(expr->getArg(i));
-            if (i < expr->getNumArgs() - 1)
-                render_text(", ");
-        }
-        render_text(")");
-    }
-
-    void Codegen::render_field_access(const MemberExpr* expr) {
-        if (dyn_cast<CXXThisExpr>(expr->getBase())) {
-            render_text(expr->getMemberDecl()->getNameAsString());
-        } else {
-            render_expression(expr->getBase());
-            std::string field_name = expr->getMemberDecl()->getNameAsString();
-            if (field_name.length() > 0) {
-                render_text(".");
-                render_text(field_name);
-            }
-        }
-    }
+    // void Codegen::render_field_access(const MemberExpr* expr) {
+    //     if (dyn_cast<CXXThisExpr>(expr->getBase())) {
+    //         render_text(expr->getMemberDecl()->getNameAsString());
+    //     } else {
+    //         render_expression(expr->getBase());
+    //         std::string field_name = expr->getMemberDecl()->getNameAsString();
+    //         if (field_name.length() > 0) {
+    //             render_text(".");
+    //             render_text(field_name);
+    //         }
+    //     }
+    // }
 
     void Codegen::render_function(const FunctionDecl* function) {
         render_type(function->getReturnType());
@@ -283,10 +281,17 @@ namespace kslicer {
                     render_text(" ");
                     render_expression(expr->getArg(1));
                 } else if (s == "[]") {
-                    render_expression(expr->getArg(0));
-                    render_text("[");
-                    render_expression(expr->getArg(1));
-                    render_text("]");
+                    auto this_buffer = dyn_cast<MemberExpr>(expr->getArg(0));
+                    KSLICER_ASSERT(this_buffer);
+                    if (auto buffer = match_this_field_access(this_buffer)) {
+                        render_this_buffer_field_subscript(buffer, expr->getArg(1));
+                    } else {
+                        diagnostic(Error("expected this->buffer"), this_buffer->getExprLoc());
+                    }
+                    // render_expression(expr->getArg(0));
+                    // render_text("[");
+                    // render_expression(expr->getArg(1));
+                    // render_text("]");
                 } else {
                     diagnostic(Error("unknown overloaded operator"), expr->getExprLoc());
                 }
@@ -318,12 +323,21 @@ namespace kslicer {
             //     if (!found)
             //         globals.push_back(dyn_cast<VarDecl>(decl));
             // }
-            if (auto param = dyn_cast<ParmVarDecl>(decl))
-                render_function_param(param);
-            else
-                render_text(decl->getNameAsString());
+            // if (auto param = dyn_cast<ParmVarDecl>(decl))
+            //     render_function_param(param);
+            // else
+            render_text(decl->getNameAsString());
         } else if (auto expr = dyn_cast<MemberExpr>(expr_)) {
-            render_field_access(expr);
+            if (auto field = match_this_field_access(expr)) {
+                render_this_regular_field_access(field);
+            } else {
+                render_expression(expr->getBase());
+                if (expr->getMemberDecl()->getNameAsString().length() > 0) {
+                    render_text(".");
+                    render_text(expr->getMemberDecl()->getNameAsString());
+                }
+            }
+            // render_field_access(expr);
             // if (dyn_cast<CXXThisExpr>(expr->getBase())) {
             //     if (expr->getMemberDecl()->getType().getAsString({{}}).find("vector") != std::string::npos)
             //         render_text(resolve_buffer_member(expr->getMemberDecl()->getNameAsString()));
@@ -338,7 +352,23 @@ namespace kslicer {
             //     }
             // }
         } else if (auto expr = dyn_cast<CXXMemberCallExpr>(expr_)) {
-            render_method_call(expr);
+            if (match_this_method_call(expr)) {
+                render_this_method_call(expr);
+            } else if (auto [buffer, method] = match_this_vector_member_method_call(expr); buffer && method) {
+                std::string name = method->getNameAsString();
+                if (name == "data") {
+                    render_this_buffer_field_data(buffer);
+                } else if (name == "size") {
+                    render_this_buffer_field_size(buffer);
+                } else if (name == "capacity") {
+                    render_this_buffer_field_capacity(buffer);
+                } else {
+                    diagnostic(Error("expected .data(), .size() or .capacity()"), expr->getExprLoc());
+                }
+            } else {
+                diagnostic(Error("expected this->method() or this->buffer.method()"), expr->getExprLoc());
+            }
+            // render_method_call(expr);
             // if (context != Context::CONTROL_FUNCTION && expr->getMethodDecl()->getNameAsString() == "size") {
             //     render_expression(expr->getImplicitObjectArgument());
             //     render_text(resolve_uniform_member(
@@ -402,7 +432,8 @@ namespace kslicer {
         }
     }
 
-    void ControlFunctionCodegen::render_method_call(const CXXMemberCallExpr* expr) {
+    void ControlFunctionCodegen::render_this_method_call(const CXXMemberCallExpr* expr) {
+
         const ControlFunctionInfo* control_function = info_.get_control_function(decl_);
         bool is_kernel_call = false;
 
@@ -448,37 +479,151 @@ namespace kslicer {
             }
         }
         if (!is_kernel_call) {
-            Codegen::render_method_call(expr);
-        }
-    }
 
-    void KernelCodegen::render_field_access(const MemberExpr* expr) {
-        if (dyn_cast<CXXThisExpr>(expr->getBase())) {
-            if (is_vector_specialization(expr->getMemberDecl()->getType())) {
-                render_text(expr->getMemberDecl()->getNameAsString());
-            } else {
-                render_text("ubo[0].");
-                render_text(expr->getMemberDecl()->getNameAsString());
-            }
-        } else {
-            Codegen::render_field_access(expr);
-        }
-    }
-
-    void KernelCodegen::render_method_call(const CXXMemberCallExpr* expr) {
-        if (!dyn_cast<CXXThisExpr>(expr->getImplicitObjectArgument())) {
-            render_text("ubo[0].");
-            // note_found(expr->getExprLoc(), "here");
-            // outs() << expr->getImplicitObjectArgument()->IgnoreParenImpCasts()->getStmtClassName() << "\n";
-            // outs() << dyn_cast<MemberExpr>(expr->getImplicitObjectArgument()) << "\n";
-            render_text(dyn_cast<MemberExpr>(expr->getImplicitObjectArgument()->IgnoreParenImpCasts())
-                            ->getMemberDecl()
-                            ->getNameAsString());
-            render_text("_");
+            render_text("this->");
             render_text(expr->getMethodDecl()->getNameAsString());
-        } else {
-            Codegen::render_method_call(expr);
+            render_text("(");
+            for (size_t i = 0; i < expr->getNumArgs(); ++i) {
+                render_expression(expr->getArg(i));
+                render_text(i + 1 < expr->getNumArgs() ? ", " : "");
+            }
+            render_text(")");
         }
     }
+
+    void ControlFunctionCodegen::render_this_regular_field_access(const FieldDecl* field) {
+        render_text("this->" + field->getNameAsString());
+    }
+
+    void ControlFunctionCodegen::render_this_buffer_field_subscript(const FieldDecl* field, const Expr* index) {
+        render_text("this->" + field->getNameAsString() + "[");
+        render_expression(index);
+        render_text("]");
+    }
+
+    void ControlFunctionCodegen::render_this_buffer_field_data(const FieldDecl* field) {
+        render_text("this->" + field->getNameAsString() + ".data()");
+    }
+
+    void ControlFunctionCodegen::render_this_buffer_field_size(const FieldDecl* field) {
+        render_text("this->" + field->getNameAsString() + ".size()");
+    }
+
+    void ControlFunctionCodegen::render_this_buffer_field_capacity(const FieldDecl* field) {
+        render_text("this->" + field->getNameAsString() + ".capacity()");
+    }
+
+    void KernelCodegen::render_this_method_call(const CXXMemberCallExpr* expr) {
+        render_text(expr->getMethodDecl()->getNameAsString());
+        render_text("(");
+        for (size_t i = 0; i < expr->getNumArgs(); ++i) {
+            render_expression(expr->getArg(i));
+            render_text(i + 1 < expr->getNumArgs() ? ", " : "");
+        }
+        render_text(")");
+    }
+
+    void KernelCodegen::render_this_regular_field_access(const FieldDecl* field) {
+        render_text("ubo[0]." + field->getNameAsString());
+    }
+
+    void KernelCodegen::render_this_buffer_field_subscript(const FieldDecl* field, const Expr* index) {
+        render_text(field->getNameAsString() + "[");
+        render_expression(index);
+        render_text("]");
+    }
+
+    void KernelCodegen::render_this_buffer_field_data(const FieldDecl* field) {
+        (void)field;
+        KSLICER_ASSERT(false);
+    }
+
+    void KernelCodegen::render_this_buffer_field_size(const FieldDecl* field) {
+        render_text("ubo[0]." + field->getNameAsString() + "_size");
+    }
+
+    void KernelCodegen::render_this_buffer_field_capacity(const FieldDecl* field) {
+        render_text("ubo[0]." + field->getNameAsString() + "_capacity");
+    }
+
+    // void ControlFunctionCodegen::render_method_call(const CXXMemberCallExpr* expr) {
+    //     const ControlFunctionInfo* control_function = info_.get_control_function(decl_);
+    //     bool is_kernel_call = false;
+
+    //     for (auto i : control_function->kernel_calls) {
+    //         if (i == expr) {
+    //             is_kernel_call = true;
+    //             const KernelInfo* kernel = info_.get_kernel(expr->getMethodDecl());
+    //             size_t ds_index = ds_index_++;
+
+    //             /*
+
+    //              {
+    //                 vkCmdBindDescriptorSets(a_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+    //             RaymarchGrid_BresenhamLayout, 0, 1, &m_allGeneratedDS[5], 0, nullptr);
+    //                 RaymarchGrid_BresenhamCmd(m_packedXY_width * m_packedXY_height, sample %m_preset.spp,
+    //             m_colorBuffer.data()); vkCmdPipelineBarrier(m_currCmdBuffer, prevStageBits,
+    //             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &memoryBarrier, 0, nullptr, 0, nullptr); prevStageBits =
+    //             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+    //             }
+    //             */
+    //             render_text("{ ");
+    //             render_text("vkCmdBindDescriptorSets(a_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, ");
+    //             render_text(kernel->decl->getNameAsString().substr(9) + "Layout");
+    //             render_text(", 0, 1, &m_allGeneratedDS[");
+    //             render_text(std::to_string(ds_index));
+    //             render_text("], 0, nullptr);");
+
+    //             render_text(kernel->decl->getNameAsString().substr(9) + "Cmd");
+    //             render_text("(");
+    //             for (size_t i = 0; i < expr->getNumArgs(); i++) {
+    //                 render_expression(expr->getArg(i));
+    //                 if (i < expr->getNumArgs() - 1)
+    //                     render_text(", ");
+    //             }
+    //             render_text(")");
+    //             render_text(";");
+    //             render_text("vkCmdPipelineBarrier(m_currCmdBuffer,
+    //             prevStageBits,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "
+    //                         "0, 1, &memoryBarrier, 0, nullptr, 0, nullptr);");
+    //             render_text("prevStageBits = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;");
+    //             render_text("}");
+
+    //             break;
+    //         }
+    //     }
+    //     if (!is_kernel_call) {
+    //         Codegen::render_method_call(expr);
+    //     }
+    // }
+
+    // void KernelCodegen::render_field_access(const MemberExpr* expr) {
+    //     if (dyn_cast<CXXThisExpr>(expr->getBase())) {
+    //         if (is_vector_specialization(expr->getMemberDecl()->getType())) {
+    //             render_text(expr->getMemberDecl()->getNameAsString());
+    //         } else {
+    //             render_text("ubo[0].");
+    //             render_text(expr->getMemberDecl()->getNameAsString());
+    //         }
+    //     } else {
+    //         Codegen::render_field_access(expr);
+    //     }
+    // }
+
+    // void KernelCodegen::render_method_call(const CXXMemberCallExpr* expr) {
+    //     if (!dyn_cast<CXXThisExpr>(expr->getImplicitObjectArgument())) {
+    //         render_text("ubo[0].");
+    //         // note_found(expr->getExprLoc(), "here");
+    //         // outs() << expr->getImplicitObjectArgument()->IgnoreParenImpCasts()->getStmtClassName() << "\n";
+    //         // outs() << dyn_cast<MemberExpr>(expr->getImplicitObjectArgument()) << "\n";
+    //         render_text(dyn_cast<MemberExpr>(expr->getImplicitObjectArgument()->IgnoreParenImpCasts())
+    //                         ->getMemberDecl()
+    //                         ->getNameAsString());
+    //         render_text("_");
+    //         render_text(expr->getMethodDecl()->getNameAsString());
+    //     } else {
+    //         Codegen::render_method_call(expr);
+    //     }
+    // }
 
 } // namespace kslicer
