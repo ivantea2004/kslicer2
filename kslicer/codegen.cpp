@@ -248,12 +248,13 @@ namespace kslicer {
                     render_text(" ");
                     render_expression(expr->getArg(1));
                 } else if (s == "[]") {
-                    auto this_buffer = dyn_cast<MemberExpr>(expr->getArg(0));
-                    KSLICER_ASSERT(this_buffer);
-                    if (auto buffer = match_this_field_access(this_buffer)) {
+                    if (auto buffer = match_this_field_access(expr->getArg(0))) {
                         render_this_buffer_field_subscript(buffer, expr->getArg(1));
                     } else {
-                        diagnostic(Error("expected this->buffer"), this_buffer->getExprLoc());
+                        render_expression(expr->getArg(0));
+                        render_text("[");
+                        render_expression(expr->getArg(1));
+                        render_text("]");
                     }
                 } else {
                     diagnostic(Error("unknown overloaded operator"), expr->getExprLoc());
