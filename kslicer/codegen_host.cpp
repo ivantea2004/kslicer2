@@ -456,6 +456,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             field["Type"] = "uint";
             field["IsArray"] = false;
             field["ArraySize"] = 0;
+            field["IsBool"] = false;
             field["IsDummy"] = false;
             data["UBO"]["UBOStructFields"].push_back(field);
             field["Name"] = i->getNameAsString() + "_capacity";
@@ -486,6 +487,8 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             buffer["WithBuffRef"] = false;
             buffer["TypeOfData"] = render_type_name(get_vector_specialization_type(i->getType()));
             buffer["IsHashMap"] = false;
+            buffer["IsNNWeights"] = false;
+            buffer["IsNNLayers"] = false;
             data["ClassVectorVars"].push_back(buffer);
         }
 
