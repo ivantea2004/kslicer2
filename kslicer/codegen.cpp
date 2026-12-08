@@ -5,6 +5,7 @@
 #include "kslicer/utils/match.hpp"
 
 namespace kslicer {
+    std::string Codegen::name_of(const ValueDecl* decl) { return decl->getNameAsString(); }
 
     void Codegen::render_indent(size_t depth) {
         for (size_t i = 0; i < depth; i++) {
@@ -479,7 +480,6 @@ namespace kslicer {
             }
         }
         if (!is_kernel_call) {
-
             render_text("this->");
             render_text(expr->getMethodDecl()->getNameAsString());
             render_text("(");
@@ -491,27 +491,27 @@ namespace kslicer {
         }
     }
 
-    void ControlFunctionCodegen::render_this_regular_field_access(const FieldDecl* field) {
-        render_text("this->" + field->getNameAsString());
-    }
+    // void ControlFunctionCodegen::render_this_regular_field_access(const FieldDecl* field) {
+    //     render_text("this->" + field->getNameAsString());
+    // }
 
-    void ControlFunctionCodegen::render_this_buffer_field_subscript(const FieldDecl* field, const Expr* index) {
-        render_text("this->" + field->getNameAsString() + "[");
-        render_expression(index);
-        render_text("]");
-    }
+    // void ControlFunctionCodegen::render_this_buffer_field_subscript(const FieldDecl* field, const Expr* index) {
+    //     render_text("this->" + field->getNameAsString() + "[");
+    //     render_expression(index);
+    //     render_text("]");
+    // }
 
-    void ControlFunctionCodegen::render_this_buffer_field_data(const FieldDecl* field) {
-        render_text("this->" + field->getNameAsString() + ".data()");
-    }
+    // void ControlFunctionCodegen::render_this_buffer_field_data(const FieldDecl* field) {
+    //     render_text("this->" + field->getNameAsString() + ".data()");
+    // }
 
-    void ControlFunctionCodegen::render_this_buffer_field_size(const FieldDecl* field) {
-        render_text("this->" + field->getNameAsString() + ".size()");
-    }
+    // void ControlFunctionCodegen::render_this_buffer_field_size(const FieldDecl* field) {
+    //     render_text("this->" + field->getNameAsString() + ".size()");
+    // }
 
-    void ControlFunctionCodegen::render_this_buffer_field_capacity(const FieldDecl* field) {
-        render_text("this->" + field->getNameAsString() + ".capacity()");
-    }
+    // void ControlFunctionCodegen::render_this_buffer_field_capacity(const FieldDecl* field) {
+    //     render_text("this->" + field->getNameAsString() + ".capacity()");
+    // }
 
     void KernelCodegen::render_this_method_call(const CXXMemberCallExpr* expr) {
         render_text(expr->getMethodDecl()->getNameAsString());
@@ -523,28 +523,28 @@ namespace kslicer {
         render_text(")");
     }
 
-    void KernelCodegen::render_this_regular_field_access(const FieldDecl* field) {
-        render_text("ubo[0]." + field->getNameAsString());
-    }
+    // void KernelCodegen::render_this_regular_field_access(const FieldDecl* field) {
+    //     render_text("ubo[0]." + field->getNameAsString());
+    // }
 
-    void KernelCodegen::render_this_buffer_field_subscript(const FieldDecl* field, const Expr* index) {
-        render_text(field->getNameAsString() + "[");
-        render_expression(index);
-        render_text("]");
-    }
+    // void KernelCodegen::render_this_buffer_field_subscript(const FieldDecl* field, const Expr* index) {
+    //     render_text(field->getNameAsString() + "[");
+    //     render_expression(index);
+    //     render_text("]");
+    // }
 
-    void KernelCodegen::render_this_buffer_field_data(const FieldDecl* field) {
-        (void)field;
-        KSLICER_ASSERT(false);
-    }
+    // void KernelCodegen::render_this_buffer_field_data(const FieldDecl* field) {
+    //     (void)field;
+    //     KSLICER_ASSERT(false);
+    // }
 
-    void KernelCodegen::render_this_buffer_field_size(const FieldDecl* field) {
-        render_text("ubo[0]." + field->getNameAsString() + "_size");
-    }
+    // void KernelCodegen::render_this_buffer_field_size(const FieldDecl* field) {
+    //     render_text("ubo[0]." + field->getNameAsString() + "_size");
+    // }
 
-    void KernelCodegen::render_this_buffer_field_capacity(const FieldDecl* field) {
-        render_text("ubo[0]." + field->getNameAsString() + "_capacity");
-    }
+    // void KernelCodegen::render_this_buffer_field_capacity(const FieldDecl* field) {
+    //     render_text("ubo[0]." + field->getNameAsString() + "_capacity");
+    // }
 
     // void ControlFunctionCodegen::render_method_call(const CXXMemberCallExpr* expr) {
     //     const ControlFunctionInfo* control_function = info_.get_control_function(decl_);

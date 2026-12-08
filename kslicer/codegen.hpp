@@ -1,5 +1,6 @@
 #pragma once
 #include "kslicer/core/slicing_context.hpp"
+#include "kslicer/utils/assert.hpp"
 #include <clang/AST/AST.h>
 
 namespace kslicer {
@@ -11,6 +12,10 @@ namespace kslicer {
         virtual ~Codegen() = default;
 
         std::string buffer;
+
+        std::string name_of(const ValueDecl* decl);
+        std::string type_of(const ValueDecl* decl);
+        std::string type_of(const Expr* expr);
 
         void render_type(QualType type);
         void render_variable_declaration(const VarDecl* var);
@@ -41,11 +46,23 @@ namespace kslicer {
             : info_(info), decl_(decl), ds_index_(ds_index) {}
 
         void render_this_method_call(const CXXMemberCallExpr* expr) override;
-        void render_this_regular_field_access(const FieldDecl* field) override;
-        void render_this_buffer_field_subscript(const FieldDecl* decl, const Expr* index) override;
-        void render_this_buffer_field_data(const FieldDecl* decl) override;
-        void render_this_buffer_field_size(const FieldDecl* decl) override;
-        void render_this_buffer_field_capacity(const FieldDecl* decl) override;
+        void render_this_regular_field_access(const FieldDecl* field) override {
+            render_text("this->" + name_of(field));
+        }
+        void render_this_buffer_field_subscript(const FieldDecl* buffer, const Expr* index) override {
+            render_text("this->" + name_of(buffer) + "[");
+            render_expression(index);
+            render_text("]");
+        }
+        void render_this_buffer_field_data(const FieldDecl* buffer) override {
+            render_text("this->" + name_of(buffer) + ".data()");
+        }
+        void render_this_buffer_field_size(const FieldDecl* buffer) override {
+            render_text("this->" + name_of(buffer) + ".size()");
+        }
+        void render_this_buffer_field_capacity(const FieldDecl* buffer) override {
+            render_text("this->" + name_of(buffer) + ".capacity()");
+        }
 
     private:
         // void render_method_call(const CXXMemberCallExpr* expr) override;
@@ -58,11 +75,24 @@ namespace kslicer {
     class KernelCodegen : public Codegen {
     public:
         void render_this_method_call(const CXXMemberCallExpr* expr) override;
-        void render_this_regular_field_access(const FieldDecl* field) override;
-        void render_this_buffer_field_subscript(const FieldDecl* decl, const Expr* index) override;
-        void render_this_buffer_field_data(const FieldDecl* decl) override;
-        void render_this_buffer_field_size(const FieldDecl* decl) override;
-        void render_this_buffer_field_capacity(const FieldDecl* decl) override;
+        void render_this_regular_field_access(const FieldDecl* field) override {
+            render_text("ubo[0]." + name_of(field));
+        }
+        void render_this_buffer_field_subscript(const FieldDecl* buffer, const Expr* index) override {
+            render_text(name_of(buffer) + "[");
+            render_expression(index);
+            render_text("]");
+        }
+        void render_this_buffer_field_data(const FieldDecl* buffer) override {
+            (void)buffer;
+            KSLICER_ASSERT(false);
+        }
+        void render_this_buffer_field_size(const FieldDecl* buffer) override {
+            render_text("ubo[0]." + name_of(buffer) + "_size");
+        }
+        void render_this_buffer_field_capacity(const FieldDecl* buffer) override {
+            render_text("ubo[0]." + name_of(buffer) + "_capacity");
+        }
 
     private:
         // void render_function_param(const ParmVarDecl* param) override;
