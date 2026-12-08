@@ -30,10 +30,6 @@ namespace kslicer {
         virtual void render_this_buffer_field_size(const FieldDecl* decl) = 0;
         virtual void render_this_buffer_field_capacity(const FieldDecl* decl) = 0;
 
-    protected:
-        // virtual void render_field_access(const MemberExpr* expr_);
-        // virtual void render_method_call(const CXXMemberCallExpr* expr_);
-
         void render_indent(size_t depth);
         void render_text(std::string str);
         void render_text(llvm::StringRef str);
@@ -64,9 +60,6 @@ namespace kslicer {
             render_text("this->" + name_of(buffer) + ".capacity()");
         }
 
-    private:
-        // void render_method_call(const CXXMemberCallExpr* expr) override;
-
         const SlicingContext& info_;
         const CXXMethodDecl* decl_;
         size_t ds_index_;
@@ -93,11 +86,6 @@ namespace kslicer {
         void render_this_buffer_field_capacity(const FieldDecl* buffer) override {
             render_text("ubo[0]." + name_of(buffer) + "_capacity");
         }
-
-    private:
-        // void render_function_param(const ParmVarDecl* param) override;
-        // void render_field_access(const MemberExpr* expr) override;
-        // void render_method_call(const CXXMemberCallExpr* expr) override;
     };
 
 } // namespace kslicer
