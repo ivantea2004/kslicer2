@@ -137,7 +137,7 @@ namespace kslicer {
 
         for (auto& i : kernels) {
             for (auto j : used_buffer_fields) {
-                i.bindings.push_back(j);
+                i.bindings.push_back({j});
             }
         }
 
@@ -154,7 +154,7 @@ namespace kslicer {
         for (size_t i = 0; i < decl->getNumParams(); i++) {
             auto p = decl->getParamDecl(i);
             if (p->getType()->isPointerType()) {
-                info.bindings.push_back(p);
+                info.bindings.push_back({p});
             }
         }
 

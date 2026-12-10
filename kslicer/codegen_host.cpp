@@ -85,9 +85,10 @@ namespace kslicer {
         codegen.buffer += "};\n";
 
         for (auto binding : info.bindings) {
-            QualType t = binding->getType();
+            QualType t = binding.buffer->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
-            codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
+            codegen.buffer +=
+                "RWStructuredBuffer<" + render_type_name(u) + "> " + binding.buffer->getNameAsString() + ";\n";
         }
         codegen.buffer += "StructuredBuffer<UBO> ubo;\n";
 
@@ -248,7 +249,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             auto args = json::array();
             for (auto binding : i.bindings) {
                 auto arg = json::object();
-                arg["Name"] = "m_vdata" + binding->getNameAsString();
+                arg["Name"] = "m_vdata" + binding.buffer->getNameAsString();
                 arg["Id"] = args.size();
                 arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
                 arg["IsTextureArray"] = false;
@@ -419,10 +420,13 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                 }
 
                 for (auto binding : kernel->bindings) {
-                    if (!dyn_cast<FieldDecl>(binding)) {
-                        continue;
+                    if (binding.is_implicit()) {
+                        add_buffer("m_vdata." + binding.as_implicit()->getNameAsString());
                     }
-                    add_buffer("m_vdata." + binding->getNameAsString());
+                    // if (!dyn_cast<FieldDecl>(binding)) {
+                    //     continue;
+                    // }
+                    // add_buffer("m_vdata." + binding->getNameAsString());
                 }
                 ds["ArgNumber"] = index;
                 data["DescriptorSetsAll"].push_back(ds);

@@ -1,10 +1,25 @@
 #pragma once
+#include "kslicer/utils/assert.hpp"
 #include <clang/AST/AST.h>
 #include <map>
 #include <vector>
-
 namespace kslicer {
     using namespace clang;
+
+    struct BindingInfo {
+
+        bool is_implicit() const { return isa<FieldDecl>(buffer); }
+        const FieldDecl* as_implicit() const {
+            KSLICER_ASSERT(is_implicit());
+            return dyn_cast<FieldDecl>(buffer);
+        }
+        const ParmVarDecl* as_explicit() const {
+            KSLICER_ASSERT(!is_implicit());
+            return dyn_cast<ParmVarDecl>(buffer);
+        }
+
+        const DeclaratorDecl* buffer;
+    };
 
     struct LoopInfo {
 
@@ -21,7 +36,7 @@ namespace kslicer {
 
     struct KernelInfo {
         const CXXMethodDecl* decl = nullptr;
-        std::vector<const ValueDecl*> bindings = {};
+        std::vector<BindingInfo> bindings = {};
         std::vector<LoopInfo> loops = {};
     };
 
