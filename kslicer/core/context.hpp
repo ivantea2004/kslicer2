@@ -30,9 +30,9 @@ namespace kslicer {
         std::vector<const CXXMemberCallExpr*> kernel_calls = {};
     };
 
-    struct SlicingContext {
+    struct Context {
 
-        SlicingContext(const CXXRecordDecl* class_decl);
+        Context(const CXXRecordDecl* class_decl);
         void dump() const;
 
         std::vector<KernelInfo> kernels;

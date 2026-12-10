@@ -1,4 +1,4 @@
-#include "kslicer/core/slicing_context.hpp"
+#include "kslicer/core/context.hpp"
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/assert.hpp"
 #include "kslicer/utils/diagnostics.hpp"
@@ -36,7 +36,7 @@ namespace kslicer {
         return !p->getType()->isPointerType() && !is_bound_arg(p);
     }
 
-    const KernelInfo* SlicingContext::get_kernel(const CXXMethodDecl* decl) const {
+    const KernelInfo* Context::get_kernel(const CXXMethodDecl* decl) const {
         if (auto def = decl->getDefinition()) {
             for (const KernelInfo& kernel : kernels)
                 if (kernel.decl == def)
@@ -45,7 +45,7 @@ namespace kslicer {
         return nullptr;
     }
 
-    const ControlFunctionInfo* SlicingContext::get_control_function(const CXXMethodDecl* decl) const {
+    const ControlFunctionInfo* Context::get_control_function(const CXXMethodDecl* decl) const {
         if (auto def = decl->getDefinition()) {
             for (const ControlFunctionInfo& control_function : control_functions)
                 if (control_function.decl == def)
@@ -54,7 +54,7 @@ namespace kslicer {
         return nullptr;
     }
 
-    void SlicingContext::dump() const {
+    void Context::dump() const {
         llvm::outs() << "Kernels (" << kernels.size() << "):\n";
         for (const KernelInfo& i : kernels) {
             llvm::outs() << i.decl->getNameAsString() << "\n";
@@ -66,7 +66,7 @@ namespace kslicer {
         }
     }
 
-    SlicingContext::SlicingContext(const CXXRecordDecl* decl) {
+    Context::Context(const CXXRecordDecl* decl) {
         for (auto i : decl->methods()) {
             if (i->getNameAsString().substr(0, 6) == "kernel") {
                 add_kernel(i);
@@ -100,11 +100,11 @@ namespace kslicer {
             add_used_fields(f.decl);
         }
 
-        for (auto k : kernels) {
-            for (auto stmt : traverse_statement(k.decl->getBody())) {
-                diagnostic(Remark("here"), stmt->getBeginLoc());
-            }
-        }
+        // for (auto k : kernels) {
+        //     for (auto stmt : traverse_statement(k.decl->getBody())) {
+        //         diagnostic(Remark("here"), stmt->getBeginLoc());
+        //     }
+        // }
 
         for (auto f : control_functions) {
             add_used_fields(f.decl);
@@ -146,7 +146,7 @@ namespace kslicer {
         });
     }
 
-    void SlicingContext::add_kernel(const CXXMethodDecl* decl) {
+    void Context::add_kernel(const CXXMethodDecl* decl) {
         decl = dyn_cast<CXXMethodDecl>(decl->getDefinition());
         if (get_kernel(decl))
             return;
@@ -233,7 +233,7 @@ namespace kslicer {
         kernels.push_back(info);
     }
 
-    void SlicingContext::add_control_function(const CXXMethodDecl* decl) {
+    void Context::add_control_function(const CXXMethodDecl* decl) {
         decl = dyn_cast<CXXMethodDecl>(decl->getDefinition());
         if (get_control_function(decl))
             return;
@@ -248,7 +248,7 @@ namespace kslicer {
         control_functions.push_back(info);
     }
 
-    void SlicingContext::add_field(const FieldDecl* decl) {
+    void Context::add_field(const FieldDecl* decl) {
         if (is_vector_specialization(decl->getType())) {
             for (auto i : used_buffer_fields) {
                 if (i == decl)
@@ -267,13 +267,13 @@ namespace kslicer {
         }
     }
 
-    void SlicingContext::add_type(QualType type) {
+    void Context::add_type(QualType type) {
         if (auto r = dyn_cast<RecordDecl>(type->getAsRecordDecl())) {
             add_struct(r);
         }
     }
 
-    void SlicingContext::add_struct(const RecordDecl* decl) {
+    void Context::add_struct(const RecordDecl* decl) {
         decl = dyn_cast<RecordDecl>(decl->getDefinition());
         {
             auto n = decl->getNameAsString();

@@ -1,5 +1,5 @@
 #pragma once
-#include "kslicer/core/slicing_context.hpp"
+#include "kslicer/core/context.hpp"
 #include "kslicer/utils/assert.hpp"
 #include <clang/AST/AST.h>
 
@@ -38,7 +38,7 @@ namespace kslicer {
 
     class ControlFunctionCodegen : public Codegen {
     public:
-        ControlFunctionCodegen(const SlicingContext& info, const CXXMethodDecl* decl, size_t ds_index)
+        ControlFunctionCodegen(const Context& info, const CXXMethodDecl* decl, size_t ds_index)
             : info_(info), decl_(decl), ds_index_(ds_index) {}
 
         void render_this_method_call(const CXXMemberCallExpr* expr) override;
@@ -60,7 +60,7 @@ namespace kslicer {
             render_text("this->" + name_of(buffer) + ".capacity()");
         }
 
-        const SlicingContext& info_;
+        const Context& info_;
         const CXXMethodDecl* decl_;
         size_t ds_index_;
     };

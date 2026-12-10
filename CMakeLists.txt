@@ -54,7 +54,7 @@ add_executable(kslicer2
     kslicer/core/kslicer_main.cpp
     kslicer/core/command_line.cpp
     kslicer/core/config.cpp
-    kslicer/core/slicing_context.cpp
+    kslicer/core/context.cpp
 
     kslicer/utils.cpp
     kslicer/codegen_host.cpp

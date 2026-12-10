@@ -1,6 +1,6 @@
 #include "kslicer/codegen_host.hpp"
 #include "kslicer/codegen.hpp"
-#include "kslicer/core/slicing_context.hpp"
+#include "kslicer/core/context.hpp"
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/assert.hpp"
 #include "kslicer/utils/compiler_instance.hpp"
@@ -45,7 +45,7 @@ namespace kslicer {
         return "MISSING";
     }
 
-    std::string codegen_shader_source(const SlicingContext& context, const KernelInfo& info) {
+    std::string codegen_shader_source(const Context& context, const KernelInfo& info) {
         KSLICER_ASSERT(info.loops.size() == 1);
         const LoopInfo& loop = info.loops[0];
 
@@ -178,7 +178,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         return codegen.buffer;
     }
 
-    bool codegen(std::filesystem::path kslicer_directory, const Config& config, const SlicingContext& info) {
+    bool codegen(std::filesystem::path kslicer_directory, const Config& config, const Context& info) {
 
         auto class_directory = config.sources[0].parent_path();
 

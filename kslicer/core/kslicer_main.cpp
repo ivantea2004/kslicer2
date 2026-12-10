@@ -2,7 +2,7 @@
 #include "kslicer/codegen_host.hpp"
 #include "kslicer/core/command_line.hpp"
 #include "kslicer/core/config.hpp"
-#include "kslicer/core/slicing_context.hpp"
+#include "kslicer/core/context.hpp"
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/compiler_instance.hpp"
 #include "kslicer/utils/run_compiler.hpp"
@@ -35,7 +35,7 @@ namespace kslicer {
                                 set_compiler_instance(compiler_instance);
 
                                 auto decl = find_global_declaration(config.class_name);
-                                SlicingContext class_info(dyn_cast<CXXRecordDecl>(decl));
+                                Context class_info(dyn_cast<CXXRecordDecl>(decl));
                                 class_info.dump();
                                 codegen(command_line.kslicer_directory, config, class_info);
                             }) ||
