@@ -5,21 +5,6 @@
 namespace kslicer {
     using namespace clang;
 
-    struct BindingInfo {
-
-        bool is_implicit() const { return isa<FieldDecl>(buffer); }
-        const FieldDecl* as_implicit() const {
-            KSLICER_ASSERT(is_implicit());
-            return dyn_cast<FieldDecl>(buffer);
-        }
-        const ParmVarDecl* as_explicit() const {
-            KSLICER_ASSERT(!is_implicit());
-            return dyn_cast<ParmVarDecl>(buffer);
-        }
-
-        const DeclaratorDecl* buffer;
-    };
-
     struct CommonKernelInfo {
 
         void use_all_from_statement_recursive(const Stmt* stmt);
@@ -34,7 +19,8 @@ namespace kslicer {
         std::vector<const RecordDecl*> used_structs;
         std::vector<const VarDecl*> used_constants;
         std::vector<const FieldDecl*> used_regular_fields;
-        std::vector<BindingInfo> bindings;
+        std::vector<const ParmVarDecl*> used_buffer_args;
+        std::vector<const FieldDecl*> used_buffer_fields;
     };
 
 } // namespace kslicer

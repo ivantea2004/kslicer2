@@ -40,7 +40,7 @@ namespace kslicer {
         for (size_t i = 0; i < decl->getNumParams(); ++i) {
             auto p = decl->getParamDecl(i);
             if (p->getType()->isPointerType()) {
-                bindings.push_back({p});
+                used_buffer_args.push_back(p);
             }
         }
 

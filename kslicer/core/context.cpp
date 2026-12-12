@@ -66,11 +66,9 @@ namespace kslicer {
                     all_used_regular_fields.push_back(j);
                 }
             }
-            for (auto j : i.loops[0].bindings) {
-                if (j.is_implicit()) {
-                    if (!contains(all_used_buffer_fields, j.as_implicit())) {
-                        all_used_buffer_fields.push_back(j.as_implicit());
-                    }
+            for (auto j : i.loops[0].used_buffer_fields) {
+                if (!contains(all_used_buffer_fields, j)) {
+                    all_used_buffer_fields.push_back(j);
                 }
             }
         }

@@ -76,21 +76,23 @@ namespace kslicer {
             codegen.buffer += ";\n";
         }
 
-        for (auto i : loop.bindings) {
-            if (i.is_implicit()) {
-                codegen.buffer += "    uint " + i.buffer->getNameAsString() + "_size;\n";
-                codegen.buffer += "    uint " + i.buffer->getNameAsString() + "_capacity;\n";
-            }
+        for (auto i : loop.used_buffer_fields) {
+            codegen.buffer += "    uint " + i->getNameAsString() + "_size;\n";
+            codegen.buffer += "    uint " + i->getNameAsString() + "_capacity;\n";
         }
 
         codegen.buffer += "    uint dummy_last;\n";
         codegen.buffer += "};\n";
 
-        for (auto binding : loop.bindings) {
-            QualType t = binding.buffer->getType();
+        for (auto binding : loop.used_buffer_fields) {
+            QualType t = binding->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
-            codegen.buffer +=
-                "RWStructuredBuffer<" + render_type_name(u) + "> " + binding.buffer->getNameAsString() + ";\n";
+            codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
+        }
+        for (auto binding : loop.used_buffer_args) {
+            QualType t = binding->getType();
+            QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
+            codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
         }
         codegen.buffer += "StructuredBuffer<UBO> ubo;\n";
 
@@ -249,9 +251,18 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["EnableBlockExpansion"] = false;
 
             auto args = json::array();
-            for (auto binding : loop.bindings) {
+            for (auto binding : loop.used_buffer_fields) {
                 auto arg = json::object();
-                arg["Name"] = "m_vdata" + binding.buffer->getNameAsString();
+                arg["Name"] = "m_vdata" + binding->getNameAsString();
+                arg["Id"] = args.size();
+                arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
+                arg["IsTextureArray"] = false;
+                arg["Count"] = 1;
+                args.push_back(arg);
+            }
+            for (auto binding : loop.used_buffer_args) {
+                auto arg = json::object();
+                arg["Name"] = "m_vdata" + binding->getNameAsString();
                 arg["Id"] = args.size();
                 arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
                 arg["IsTextureArray"] = false;
@@ -423,10 +434,10 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                     }
                 }
 
-                for (auto binding : loop.bindings) {
-                    if (binding.is_implicit()) {
-                        add_buffer("m_vdata." + binding.as_implicit()->getNameAsString());
-                    }
+                for (auto binding : loop.used_buffer_fields) {
+                    // if (binding.is_implicit()) {
+                    add_buffer("m_vdata." + binding->getNameAsString());
+                    // }
                     // if (!dyn_cast<FieldDecl>(binding)) {
                     //     continue;
                     // }
