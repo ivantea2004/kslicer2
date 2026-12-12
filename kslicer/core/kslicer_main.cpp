@@ -5,9 +5,9 @@
 #include "kslicer/core/context.hpp"
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/compiler_instance.hpp"
+#include "kslicer/utils/diagnostics.hpp"
 #include "kslicer/utils/run_compiler.hpp"
-#include "kslicer/utils/standalone_diagnostics_engine.hpp"
-#include <clang/Basic/Diagnostic.h>
+
 namespace kslicer {
 
     int kslicer_main(const std::vector<std::filesystem::path>& args) {
@@ -39,7 +39,8 @@ namespace kslicer {
                                 class_info.dump();
                                 codegen(command_line.kslicer_directory, config, class_info);
                             }) ||
-               get_standalone_diagnostics_engine().hasErrorOccurred();
+               has_error_occured();
+        ;
     }
 
 } // namespace kslicer

@@ -10,6 +10,18 @@
 namespace kslicer {
     using namespace clang;
 
+    bool has_error_occured() {
+        if (has_compiler_instance()) {
+            if (get_compiler_instance().getDiagnostics().hasErrorOccurred()) {
+                return true;
+            }
+        }
+        if (get_standalone_diagnostics_engine().hasErrorOccurred()) {
+            return true;
+        }
+        return false;
+    }
+
     Error::operator kslicer::CustomDiagDesc() const {
         return CustomDiagDesc(clang::diag::Severity::Error, format_, DiagnosticIDs::Class::CLASS_ERROR, true, true);
     }

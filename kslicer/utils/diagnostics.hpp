@@ -11,6 +11,7 @@ namespace kslicer {
     using CustomDiagDesc = clang::DiagnosticIDs::CustomDiagDesc;
     class FileScope;
 
+    bool has_error_occured();
     struct Error {
         template <size_t N>
         explicit Error(const char (&format)[N]) : format_(format) {}
