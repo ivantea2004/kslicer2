@@ -51,7 +51,7 @@ namespace kslicer {
 
         KernelCodegen codegen;
 
-        for (auto i : context.used_structs) {
+        for (auto i : loop.used_structs) {
             codegen.buffer += "struct " + i->getNameAsString() + "\n{\n";
             for (auto field : i->fields()) {
                 codegen.buffer += "    ";
@@ -68,7 +68,7 @@ namespace kslicer {
 
         codegen.buffer += "struct UBO\n{\n";
 
-        for (auto i : context.used_uniform_fields) {
+        for (auto i : loop.used_regular_fields) {
             codegen.buffer += "    ";
             codegen.render_type(i->getType());
             codegen.buffer += " ";
@@ -76,15 +76,17 @@ namespace kslicer {
             codegen.buffer += ";\n";
         }
 
-        for (auto i : context.used_buffer_fields) {
-            codegen.buffer += "    uint " + i->getNameAsString() + "_size;\n";
-            codegen.buffer += "    uint " + i->getNameAsString() + "_capacity;\n";
+        for (auto i : loop.bindings) {
+            if (i.is_implicit()) {
+                codegen.buffer += "    uint " + i.buffer->getNameAsString() + "_size;\n";
+                codegen.buffer += "    uint " + i.buffer->getNameAsString() + "_capacity;\n";
+            }
         }
 
         codegen.buffer += "    uint dummy_last;\n";
         codegen.buffer += "};\n";
 
-        for (auto binding : info.bindings) {
+        for (auto binding : loop.bindings) {
             QualType t = binding.buffer->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
             codegen.buffer +=
@@ -98,7 +100,7 @@ float3   operator*(float4x4 m, float3 v) { return mul(m, float4(v,1.0f)).xyz; }
 float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 )";
 
-        for (auto i : context.used_global_constants) {
+        for (auto i : loop.used_constants) {
             codegen.buffer += "static const " + render_type_name(i->getType()) + " " + i->getNameAsString();
             if (i->getType()->isArrayType()) {
                 codegen.buffer += "[" + std::to_string(get_type_array_size(i->getType())) + "]";
@@ -108,7 +110,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             codegen.buffer += ";\n";
         }
 
-        for (auto i : context.used_functions) {
+        for (auto i : loop.used_functions) {
             codegen.render_function(i);
         }
 
@@ -247,7 +249,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["EnableBlockExpansion"] = false;
 
             auto args = json::array();
-            for (auto binding : i.bindings) {
+            for (auto binding : loop.bindings) {
                 auto arg = json::object();
                 arg["Name"] = "m_vdata" + binding.buffer->getNameAsString();
                 arg["Id"] = args.size();
@@ -379,6 +381,8 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
             for (auto call_expr : control_function.kernel_calls) {
                 const KernelInfo* kernel = info.get_kernel(call_expr->getMethodDecl());
+                KSLICER_ASSERT(kernel->loops.size() == 1);
+                const LoopInfo& loop = kernel->loops[0];
                 auto ds = json::object();
                 ds["Id"] = descriptor_sets_count++;
                 ds["KernelName"] = kernel->decl->getNameAsString();
@@ -419,7 +423,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                     }
                 }
 
-                for (auto binding : kernel->bindings) {
+                for (auto binding : loop.bindings) {
                     if (binding.is_implicit()) {
                         add_buffer("m_vdata." + binding.as_implicit()->getNameAsString());
                     }
@@ -444,7 +448,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
         data["UBO"] = json::object();
         data["UBO"]["UBOStructFields"] = json::array();
-        for (auto i : info.used_uniform_fields) {
+        for (auto i : info.all_used_regular_fields) {
             auto field = json::object();
             field["Name"] = i->getNameAsString();
             field["Type"] = render_type_name(i->getType());
@@ -454,7 +458,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             field["IsDummy"] = false;
             data["UBO"]["UBOStructFields"].push_back(field);
         }
-        for (auto i : info.used_buffer_fields) {
+        for (auto i : info.all_used_buffer_fields) {
             auto field = json::object();
             field["Name"] = i->getNameAsString() + "_size";
             field["Type"] = "uint";
@@ -468,7 +472,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         }
 
         data["ClassVars"] = json::array();
-        for (auto i : info.used_uniform_fields) {
+        for (auto i : info.all_used_regular_fields) {
             auto var = json::object();
             var["IsArray"] = i->getType()->isArrayType();
             var["HasPrefix"] = false;
@@ -482,7 +486,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         /* -------------------------------------------------------------------------- */
 
         data["ClassVectorVars"] = json::array();
-        for (auto i : info.used_buffer_fields) {
+        for (auto i : info.all_used_buffer_fields) {
             auto buffer = json::object();
             buffer["Name"] = i->getNameAsString();
             buffer["IsVFHBuffer"] = false;
@@ -497,7 +501,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         }
 
         data["VectorMembers"] = json::array();
-        for (auto i : info.used_buffer_fields) {
+        for (auto i : info.all_used_buffer_fields) {
             auto buffer = json::object();
             buffer["Name"] = i->getNameAsString();
             buffer["IsVFHBuffer"] = false;
