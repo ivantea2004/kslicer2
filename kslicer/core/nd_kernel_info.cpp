@@ -44,30 +44,8 @@ namespace kslicer {
             }
         }
 
-        // auto traverse_function_body = [&](const Stmt* body) {
-        //     for (auto i : traverse_statement(body)) {
-        //         if (auto method = match_this_method_call(i)) {
-        //             use_function(method);
-        //         } else if (auto func = match_global_function_call(i)) {
-        //             use_function(func);
-        //         } else if (auto decl_ref = dyn_cast<DeclRefExpr>(i)) {
-        //             use_type(decl_ref->getType().getCanonicalType());
-        //             if (auto var = dyn_cast<VarDecl>(decl_ref->getDecl())) {
-        //                 if (var->isConstexpr()) {
-        //                     use_constant(var);
-        //                 }
-        //             }
-        //         } else if (auto field = match_this_field_access(i)) {
-        //             use_field(field);
-        //         }
-        //     }
-        // };
-
-        // traverse_function_body(body);
-
         use_all_from_statement_recursive(body);
         for (size_t i = 0; i < used_functions.size(); ++i) {
-            // traverse_function_body(used_functions[i]->getBody());
             use_all_from_statement_recursive(used_functions[i]->getBody());
         }
     }
