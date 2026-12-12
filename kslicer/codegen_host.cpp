@@ -45,9 +45,9 @@ namespace kslicer {
         return "MISSING";
     }
 
-    std::string codegen_shader_source(const Context& context, const KernelInfo& info) {
+    std::string codegen_shader_source(const Context& context, const KernelFunctionInfo& info) {
         KSLICER_ASSERT(info.loops.size() == 1);
-        const LoopInfo& loop = info.loops[0];
+        const NDKernelInfo& loop = info.loops[0];
 
         KernelCodegen codegen;
 
@@ -194,7 +194,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         std::string build_cmds = "";
 
         data["Kernels"] = json::array();
-        for (const KernelInfo& i : info.kernels) {
+        for (const KernelFunctionInfo& i : info.kernels) {
             auto kernel = json::object();
             kernel["Name"] = i.decl->getNameAsString().substr(9);
             kernel["OriginalName"] = i.decl->getNameAsString();
@@ -207,7 +207,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["IsIndirect"] = false;
 
             KSLICER_ASSERT(i.loops.size() == 1);
-            const LoopInfo& loop = i.loops[0];
+            const NDKernelInfo& loop = i.loops[0];
 
             {
                 std::string decl;
@@ -277,7 +277,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         (void)write_entire_text_file(config.shaders_directory / "build_slang.bat", build_cmds);
 
         data["KernelsDecls"] = json::array();
-        for (const KernelInfo& i : info.kernels) {
+        for (const KernelFunctionInfo& i : info.kernels) {
             std::string decl;
             decl += "virtual ";
             decl += render_type_name(i.decl->getReturnType());
@@ -380,9 +380,9 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             out["DescriptorSets"] = json::array();
 
             for (auto call_expr : control_function.kernel_calls) {
-                const KernelInfo* kernel = info.get_kernel(call_expr->getMethodDecl());
+                const KernelFunctionInfo* kernel = info.get_kernel(call_expr->getMethodDecl());
                 KSLICER_ASSERT(kernel->loops.size() == 1);
-                const LoopInfo& loop = kernel->loops[0];
+                const NDKernelInfo& loop = kernel->loops[0];
                 auto ds = json::object();
                 ds["Id"] = descriptor_sets_count++;
                 ds["KernelName"] = kernel->decl->getNameAsString();

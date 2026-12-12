@@ -344,7 +344,7 @@ namespace kslicer {
         for (auto i : control_function->kernel_calls) {
             if (i == expr) {
                 is_kernel_call = true;
-                const KernelInfo* kernel = info_.get_kernel(expr->getMethodDecl());
+                const KernelFunctionInfo* kernel = info_.get_kernel(expr->getMethodDecl());
                 size_t ds_index = ds_index_++;
 
                 /*

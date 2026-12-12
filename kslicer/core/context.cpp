@@ -36,7 +36,7 @@ namespace kslicer {
     //     return !p->getType()->isPointerType() && !is_bound_arg(p);
     // }
 
-    void LoopInfo::use_function(const FunctionDecl* decl) {
+    void NDKernelInfo::use_function(const FunctionDecl* decl) {
         if (auto def = decl->getDefinition()) {
             std::string n = def->getNameAsString();
             if (n == "clamp" || n == "max" || n == "min" || n == "floor" || n == "abs" || n == "dot" || n == "length" ||
@@ -48,7 +48,7 @@ namespace kslicer {
         }
     }
 
-    void LoopInfo::use_type(const QualType& type) {
+    void NDKernelInfo::use_type(const QualType& type) {
         if (auto r = type->getAsRecordDecl()) {
             auto n = r->getNameAsString();
             if (n[0] == 'f' && n[1] == 'l' && n[2] == 'o' && n[3] == 'a' && n[4] == 't')
@@ -61,7 +61,7 @@ namespace kslicer {
         }
     }
 
-    void LoopInfo::use_struct(const RecordDecl* decl) {
+    void NDKernelInfo::use_struct(const RecordDecl* decl) {
         if (auto def = decl->getDefinition()) {
             if (!contains(used_structs, decl)) {
                 for (auto i : def->fields()) {
@@ -74,7 +74,7 @@ namespace kslicer {
         }
     }
 
-    void LoopInfo::use_constant(const VarDecl* decl) {
+    void NDKernelInfo::use_constant(const VarDecl* decl) {
         if (auto def = decl->getDefinition()) {
             if (!contains(used_constants, def)) {
                 used_constants.push_back(def);
@@ -84,7 +84,7 @@ namespace kslicer {
         }
     }
 
-    void LoopInfo::use_field(const FieldDecl* field) {
+    void NDKernelInfo::use_field(const FieldDecl* field) {
         if (is_vector_specialization(field->getType())) {
             for (auto i : bindings) {
                 if (i.buffer == field) {
@@ -99,9 +99,9 @@ namespace kslicer {
         }
     }
 
-    const KernelInfo* Context::get_kernel(const CXXMethodDecl* decl) const {
+    const KernelFunctionInfo* Context::get_kernel(const CXXMethodDecl* decl) const {
         if (auto def = decl->getDefinition()) {
-            for (const KernelInfo& kernel : kernels)
+            for (const KernelFunctionInfo& kernel : kernels)
                 if (kernel.decl == def)
                     return &kernel;
         }
@@ -119,7 +119,7 @@ namespace kslicer {
 
     void Context::dump() const {
         llvm::outs() << "Kernels (" << kernels.size() << "):\n";
-        for (const KernelInfo& i : kernels) {
+        for (const KernelFunctionInfo& i : kernels) {
             llvm::outs() << i.decl->getNameAsString() << "\n";
         }
 
@@ -230,7 +230,7 @@ namespace kslicer {
         decl = dyn_cast<CXXMethodDecl>(decl->getDefinition());
         if (get_kernel(decl))
             return;
-        KernelInfo info{decl};
+        KernelFunctionInfo info{decl};
         // for (size_t i = 0; i < decl->getNumParams(); i++) {
         //     auto p = decl->getParamDecl(i);
         //     if (p->getType()->isPointerType()) {
@@ -241,7 +241,7 @@ namespace kslicer {
         {
             auto loops = get_statement_children(decl->getBody());
             for (auto stmt : loops) {
-                LoopInfo loop_info{};
+                NDKernelInfo loop_info{};
                 while (auto for_ = dyn_cast<ForStmt>(stmt)) {
                     if (auto [index, bound] = match_kernel_for_loop(for_); index && bound) {
                         loop_info.index_vars.push_back(index);

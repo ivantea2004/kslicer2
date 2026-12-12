@@ -21,7 +21,7 @@ namespace kslicer {
         const DeclaratorDecl* buffer;
     };
 
-    struct LoopInfo {
+    struct NDKernelInfo {
 
         size_t get_dimentions() const { return bounds_args.size(); }
         size_t get_work_group_size(size_t d) const {
@@ -60,10 +60,10 @@ namespace kslicer {
         std::vector<BindingInfo> bindings;
     };
 
-    struct KernelInfo {
+    struct KernelFunctionInfo {
         const CXXMethodDecl* decl = nullptr;
         // std::vector<BindingInfo> bindings = {};
-        std::vector<LoopInfo> loops = {};
+        std::vector<NDKernelInfo> loops = {};
     };
 
     struct ControlFunctionInfo {
@@ -76,8 +76,8 @@ namespace kslicer {
         Context(const CXXRecordDecl* class_decl);
         void dump() const;
 
-        std::vector<KernelInfo> kernels;
-        const KernelInfo* get_kernel(const CXXMethodDecl* decl) const;
+        std::vector<KernelFunctionInfo> kernels;
+        const KernelFunctionInfo* get_kernel(const CXXMethodDecl* decl) const;
 
         std::vector<ControlFunctionInfo> control_functions;
         const ControlFunctionInfo* get_control_function(const CXXMethodDecl* decl) const;
