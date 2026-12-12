@@ -22,6 +22,8 @@ namespace kslicer {
 
     struct CommonKernelInfo {
 
+        void use_all_from_statement_recursive(const Stmt* stmt);
+
         void use_function(const FunctionDecl* decl);
         void use_type(const QualType& type);
         void use_struct(const RecordDecl* decl);

@@ -1,8 +1,30 @@
 #include "kslicer/core/common_kernel_info.hpp"
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/diagnostics.hpp"
+#include "kslicer/utils/match.hpp"
+#include "kslicer/utils/recursive_statement_iterator.hpp"
 
 namespace kslicer {
+
+    void CommonKernelInfo::use_all_from_statement_recursive(const Stmt* stmt) {
+        for (auto i : traverse_statement(stmt)) {
+            if (auto method = match_this_method_call(i)) {
+                use_function(method);
+            } else if (auto func = match_global_function_call(i)) {
+                use_function(func);
+            } else if (auto decl_ref = dyn_cast<DeclRefExpr>(i)) {
+                use_type(decl_ref->getType().getCanonicalType());
+                if (auto var = dyn_cast<VarDecl>(decl_ref->getDecl())) {
+                    if (var->isConstexpr()) {
+                        use_constant(var);
+                    }
+                }
+            } else if (auto field = match_this_field_access(i)) {
+                use_field(field);
+            }
+        }
+    }
+
     void CommonKernelInfo::use_function(const FunctionDecl* decl) {
         if (auto def = decl->getDefinition()) {
             std::string n = def->getNameAsString();

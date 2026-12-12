@@ -56,6 +56,7 @@ add_executable(kslicer2
     kslicer/core/config.cpp
     kslicer/core/context.cpp
     kslicer/core/common_kernel_info.cpp
+    kslicer/core/nd_kernel_info.cpp
 
     kslicer/utils.cpp
     kslicer/codegen_host.cpp
