@@ -34,11 +34,12 @@ namespace kslicer {
 
         for (auto stmt : traverse_statement(decl->getBody())) {
             if (auto method = match_this_method_call(stmt); method && ctx.get_kernel(method)) {
-                KernelCallInfo call_info{dyn_cast<CXXMemberCallExpr>(stmt)};
-                auto expr = call_info.expr;
+                KernelCallInfo call_info{};
+                auto expr = dyn_cast<CXXMemberCallExpr>(stmt);
                 const KernelFunctionInfo* kernel_function = ctx.get_kernel(method);
                 KSLICER_ASSERT(kernel_function->loops.size() == 1);
                 const NDKernelInfo& kernel = kernel_function->loops[0];
+                call_info.kernel_name = kernel.name;
 
                 for (size_t i = 0; i < expr->getNumArgs(); ++i) {
                     auto arg = expr->getArg(i)->IgnoreParenImpCasts();
@@ -151,11 +152,12 @@ namespace kslicer {
         KernelFunctionInfo info{decl};
 
         {
-            auto loops = get_statement_children(decl->getBody());
-            for (auto stmt : loops) {
-                NDKernelInfo loop_info(decl, stmt);
-                info.loops.push_back(loop_info);
-            }
+            auto stmts = get_statement_children(decl->getBody());
+            KSLICER_ASSERT(stmts.size() == 1);
+            NDKernelInfo kernel(decl, stmts[0]);
+            kernel.name = decl->getNameAsString().substr(9);
+            kernel.full_name = decl->getNameAsString();
+            info.loops.push_back(kernel);
         }
 
         kernels.push_back(info);

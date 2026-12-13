@@ -20,7 +20,7 @@ namespace kslicer {
     };
 
     struct KernelCallInfo {
-        const CXXMemberCallExpr* expr;
+        std::string kernel_name;
         std::vector<BindingInfo> bindings;
     };
 

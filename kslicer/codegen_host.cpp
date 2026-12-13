@@ -18,40 +18,22 @@ namespace kslicer {
     using namespace nlohmann;
     using llvm::outs;
 
-    struct VarDeclInfo {
+    std::string codegen_shader_source(const KernelFunctionInfo& kernel_function, const NDKernelInfo& info) {
 
-        VarDeclInfo(const VarDecl* decl) {
-            type = render_type_name(decl->getType());
-            name = decl->getNameAsString();
-        }
+        struct VarDeclInfo {
 
-        std::string type;
-        std::string name;
-    };
+            VarDeclInfo(const VarDecl* decl) {
+                type = render_type_name(decl->getType());
+                name = decl->getNameAsString();
+            }
 
-    // std::string get_size_annotation(const ParmVarDecl* p) {
-    //     std::string size_value;
-    //     for (const AnnotateAttr* attr : p->specific_attrs<AnnotateAttr>()) {
-    //         if (attr->getAnnotation() == StringRef{"kslicer::size"}) {
-    //             KSLICER_ASSERT(attr->args_size() == 1);
-    //             const StringLiteral* value = dyn_cast<StringLiteral>(*attr->args_begin());
-    //             KSLICER_ASSERT(value);
-    //             std::string text = string_from_source_range(value->getSourceRange());
-    //             return text.substr(1, text.length() - 2);
-    //         }
-    //     }
-
-    //     diagnostic(Error("missing size annotation"), p->getLocation());
-    //     return "MISSING";
-    // }
-
-    std::string codegen_shader_source(const Context& context, const KernelFunctionInfo& info) {
-        KSLICER_ASSERT(info.loops.size() == 1);
-        const NDKernelInfo& loop = info.loops[0];
+            std::string type;
+            std::string name;
+        };
 
         KernelCodegen codegen;
 
-        for (auto i : loop.used_structs) {
+        for (auto i : info.used_structs) {
             codegen.buffer += "struct " + i->getNameAsString() + "\n{\n";
             for (auto field : i->fields()) {
                 codegen.buffer += "    ";
@@ -68,7 +50,7 @@ namespace kslicer {
 
         codegen.buffer += "struct UBO\n{\n";
 
-        for (auto i : loop.used_regular_fields) {
+        for (auto i : info.used_regular_fields) {
             codegen.buffer += "    ";
             codegen.render_type(i->getType());
             codegen.buffer += " ";
@@ -76,7 +58,7 @@ namespace kslicer {
             codegen.buffer += ";\n";
         }
 
-        for (auto i : loop.used_buffer_fields) {
+        for (auto i : info.used_buffer_fields) {
             codegen.buffer += "    uint " + i->getNameAsString() + "_size;\n";
             codegen.buffer += "    uint " + i->getNameAsString() + "_capacity;\n";
         }
@@ -84,12 +66,12 @@ namespace kslicer {
         codegen.buffer += "    uint dummy_last;\n";
         codegen.buffer += "};\n";
 
-        for (auto binding : loop.used_buffer_fields) {
+        for (auto binding : info.used_buffer_fields) {
             QualType t = binding->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
             codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
         }
-        for (auto binding : loop.used_buffer_args) {
+        for (auto binding : info.used_buffer_args) {
             QualType t = binding->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
             codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
@@ -102,7 +84,7 @@ float3   operator*(float4x4 m, float3 v) { return mul(m, float4(v,1.0f)).xyz; }
 float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 )";
 
-        for (auto i : loop.used_constants) {
+        for (auto i : info.used_constants) {
             codegen.buffer += "static const " + render_type_name(i->getType()) + " " + i->getNameAsString();
             if (i->getType()->isArrayType()) {
                 codegen.buffer += "[" + std::to_string(get_type_array_size(i->getType())) + "]";
@@ -112,29 +94,29 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             codegen.buffer += ";\n";
         }
 
-        for (auto i : loop.used_functions) {
+        for (auto i : info.used_functions) {
             codegen.render_function(i);
         }
 
         codegen.buffer += "struct KernelArgs\n{\n";
 
-        for (size_t i = 0; i < info.decl->getNumParams(); ++i) {
-            auto p = info.decl->getParamDecl(i);
+        for (size_t i = 0; i < kernel_function.decl->getNumParams(); ++i) {
+            auto p = kernel_function.decl->getParamDecl(i);
             auto [type, name] = VarDeclInfo(p);
-            if (loop.is_regular_arg(p)) {
+            if (info.is_regular_arg(p)) {
                 codegen.buffer += "    " + type + " " + name + ";\n";
             }
         }
 
-        for (auto i : loop.bounds_args) {
+        for (auto i : info.bounds_args) {
             auto [type, name] = VarDeclInfo(i);
             codegen.buffer += "    uint " + name + ";\n";
         }
 
-        if (loop.bounds_args.size() < 2) {
+        if (info.bounds_args.size() < 2) {
             codegen.buffer += "    uint iNumElementsY;\n";
         }
-        if (loop.bounds_args.size() < 3) {
+        if (info.bounds_args.size() < 3) {
             codegen.buffer += "    uint iNumElementsZ;\n";
         }
         codegen.buffer += "    uint tFlagsMask;\n";
@@ -144,40 +126,40 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         codegen.buffer += "[shader(\"compute\")]\n";
 
         codegen.buffer += "[numthreads(";
-        codegen.buffer += std::to_string(loop.get_work_group_size(0)) + ", ";
-        codegen.buffer += std::to_string(loop.get_work_group_size(1)) + ", ";
-        codegen.buffer += std::to_string(loop.get_work_group_size(2)) + ")]\n";
+        codegen.buffer += std::to_string(info.get_work_group_size(0)) + ", ";
+        codegen.buffer += std::to_string(info.get_work_group_size(1)) + ", ";
+        codegen.buffer += std::to_string(info.get_work_group_size(2)) + ")]\n";
         codegen.buffer += "void main(uint3 a_globalTID: SV_DispatchThreadID, uint3 a_localTID : "
                           "SV_GroupThreadID, uniform KernelArgs kgenArgs)\n";
 
         codegen.buffer += "{\n";
 
-        for (size_t i = 0; i < loop.get_dimentions(); ++i) {
-            auto [type, name] = VarDeclInfo(loop.index_vars[i]);
+        for (size_t i = 0; i < info.get_dimentions(); ++i) {
+            auto [type, name] = VarDeclInfo(info.index_vars[i]);
             codegen.buffer += "    uint " + name + " = uint(a_globalTID[" + std::to_string(i) + "]);\n";
         }
 
-        for (size_t i = 0; i < info.decl->getNumParams(); ++i) {
-            auto p = info.decl->getParamDecl(i);
+        for (size_t i = 0; i < kernel_function.decl->getNumParams(); ++i) {
+            auto p = kernel_function.decl->getParamDecl(i);
             auto [type, name] = VarDeclInfo(p);
-            if (loop.is_bound_arg(p) || loop.is_regular_arg(p)) {
+            if (info.is_bound_arg(p) || info.is_regular_arg(p)) {
                 codegen.buffer += "    " + type + " " + name + " = kgenArgs." + name + ";\n";
             }
         }
 
         codegen.buffer += "    if (";
 
-        for (size_t i = 0; i < loop.get_dimentions(); ++i) {
-            auto index_var = VarDeclInfo(loop.index_vars[i]);
-            auto bound_var = VarDeclInfo(loop.bounds_args[i]);
+        for (size_t i = 0; i < info.get_dimentions(); ++i) {
+            auto index_var = VarDeclInfo(info.index_vars[i]);
+            auto bound_var = VarDeclInfo(info.bounds_args[i]);
             codegen.buffer += index_var.name + " < " + bound_var.name;
-            if (i + 1 < loop.get_dimentions()) {
+            if (i + 1 < info.get_dimentions()) {
                 codegen.buffer += " && ";
             }
         }
 
         codegen.buffer += ")\n";
-        codegen.render_statement(loop.body, 1);
+        codegen.render_statement(info.body, 1);
         codegen.buffer += "}\n";
 
         return codegen.buffer;
@@ -216,11 +198,20 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
         data["KernelsDecls"] = json::array();
         data["Kernels"] = json::array();
-        for (const KernelFunctionInfo& i : info.kernels) {
+
+        auto find_kernel_with_name = [&](std::string name) -> nlohmann::json& {
+            for (auto& i : data["Kernels"]) {
+                if (i["Name"] == name) {
+                    return i;
+                }
+            }
+            KSLICER_ASSERT(false);
+        };
+
+        auto add_kernel = [&](const KernelFunctionInfo& kernel_function, const NDKernelInfo& info) {
             auto kernel = json::object();
-            std::string name = i.decl->getNameAsString().substr(9);
-            kernel["Name"] = name;
-            kernel["OriginalName"] = i.decl->getNameAsString();
+            kernel["Name"] = info.name;
+            kernel["OriginalName"] = info.full_name;
             kernel["IsMega"] = false;
             kernel["IsGraphics"] = false;
             kernel["UseRayGen"] = false;
@@ -229,25 +220,21 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["HasLoopFinish"] = false;
             kernel["IsIndirect"] = false;
 
-            KSLICER_ASSERT(i.loops.size() == 1);
-            const NDKernelInfo& loop = i.loops[0];
+            kernel["Decl"] = info.name + "Cmd(" + args_decls_pack(kernel_function.decl) + ")";
+            data["KernelsDecls"].push_back("virtual " + render_type_name(kernel_function.decl->getReturnType()) + " " +
+                                           info.name + "Cmd(" + args_decls_pack(kernel_function.decl) + ");");
 
-            kernel["Decl"] = name + "Cmd(" + args_decls_pack(i.decl) + ")";
-            data["KernelsDecls"].push_back("virtual " + render_type_name(i.decl->getReturnType()) + " " + name +
-                                           "Cmd(" + args_decls_pack(i.decl) + ");");
-
-            kernel["WGSizeX"] = loop.get_work_group_size(0);
-            kernel["WGSizeY"] = loop.get_work_group_size(1);
-            kernel["WGSizeZ"] = loop.get_work_group_size(2);
+            kernel["WGSizeX"] = info.get_work_group_size(0);
+            kernel["WGSizeY"] = info.get_work_group_size(1);
+            kernel["WGSizeZ"] = info.get_work_group_size(2);
 
             kernel["AuxArgs"] = json::array();
-            for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-                auto p = i.decl->getParamDecl(j);
-                auto [type, name] = VarDeclInfo(p);
-                if (loop.is_regular_arg(p)) {
+            for (size_t i = 0; i < kernel_function.decl->getNumParams(); ++i) {
+                auto p = kernel_function.decl->getParamDecl(i);
+                if (info.is_regular_arg(p)) {
                     auto arg = json::object();
-                    arg["Name"] = name;
-                    arg["Type"] = type;
+                    arg["Name"] = p->getNameAsString();
+                    arg["Type"] = render_type_name(p->getType());
                     kernel["AuxArgs"].push_back(arg);
                 }
             }
@@ -255,23 +242,27 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["SmplX"] = true;
             kernel["SmplY"] = true;
             kernel["SmplZ"] = true;
-            kernel["tidX"] = loop.get_dimentions() > 0 ? loop.bounds_args[0]->getNameAsString() : "1";
-            kernel["tidY"] = loop.get_dimentions() > 1 ? loop.bounds_args[1]->getNameAsString() : "1";
-            kernel["tidZ"] = loop.get_dimentions() > 2 ? loop.bounds_args[2]->getNameAsString() : "1";
+            kernel["tidX"] = info.get_dimentions() > 0 ? info.bounds_args[0]->getNameAsString() : "1";
+            kernel["tidY"] = info.get_dimentions() > 1 ? info.bounds_args[1]->getNameAsString() : "1";
+            kernel["tidZ"] = info.get_dimentions() > 2 ? info.bounds_args[2]->getNameAsString() : "1";
             kernel["EnableBlockExpansion"] = false;
             kernel["IsRTV"] = false;
 
             {
-                auto shader_source = codegen_shader_source(info, i);
+                auto shader_source = codegen_shader_source(kernel_function, info);
 
                 std::filesystem::create_directories(config.shaders_directory);
-                (void)write_entire_text_file(config.shaders_directory / (i.decl->getNameAsString() + ".slang"),
-                                             shader_source);
-                build_cmds += "slangc " + (i.decl->getNameAsString() + ".slang") + " -o " +
-                              (i.decl->getNameAsString() + ".comp") + ".spv" + " -warnings-disable 39001\n";
+                (void)write_entire_text_file(config.shaders_directory / (info.full_name + ".slang"), shader_source);
+                build_cmds +=
+                    "slangc " + info.full_name + ".slang -o " + info.full_name + ".comp.spv -warnings-disable 39001\n";
             }
 
             data["Kernels"].push_back(kernel);
+        };
+
+        for (const KernelFunctionInfo& i : info.kernels) {
+            KSLICER_ASSERT(i.loops.size() == 1);
+            add_kernel(i, i.loops[0]);
         }
         (void)write_entire_text_file(config.shaders_directory / "build_slang.bat", build_cmds);
 
@@ -333,19 +324,15 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             out["DescriptorSets"] = json::array();
 
             for (const KernelCallInfo& call : control_function.kernel_calls) {
-                const KernelFunctionInfo* kernel = info.get_kernel(call.expr->getMethodDecl());
-                // KSLICER_ASSERT(kernel->loops.size() == 1);
-                // const NDKernelInfo& loop = kernel->loops[0];
+                auto& kernel = find_kernel_with_name(call.kernel_name);
+
                 auto ds = json::object();
                 ds["Id"] = descriptor_sets_count++;
-                // ds["KernelName"] = kernel->decl->getNameAsString();
-                // ds["ArgNames"] = "ARG_NAMES()";
                 ds["KernelName"] = "UNNAMED_KERNEL";
                 ds["ArgNames"] = "UNNAMED_ARGS";
                 ds["IsServiceCall"] = false;
                 ds["IsVirtual"] = false;
-                // ds["ArgNumber"] = kernel->bindings.size();
-                ds["Layout"] = kernel->decl->getNameAsString().substr(9) + "DSLayout";
+                ds["Layout"] = call.kernel_name + "DSLayout";
                 ds["Args"] = json::array();
 
                 size_t index = 0;
@@ -372,14 +359,10 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                         KSLICER_ASSERT(false);
                     }
                 }
-
                 ds["ArgNumber"] = index;
-                for (auto& i : data["Kernels"]) {
-                    if (i["OriginalName"] == kernel->decl->getNameAsString()) {
-                        i["Args"] = ds["Args"];
-                        i["ArgCount"] = ds["ArgNumber"];
-                    }
-                }
+
+                kernel["Args"] = ds["Args"];
+                kernel["ArgCount"] = ds["ArgNumber"];
 
                 data["DescriptorSetsAll"].push_back(ds);
                 out["DescriptorSets"].push_back(ds);

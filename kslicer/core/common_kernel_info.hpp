@@ -15,6 +15,9 @@ namespace kslicer {
         void use_constant(const VarDecl* decl);
         void use_field(const FieldDecl* field);
 
+        std::string name;
+        std::string full_name;
+
         std::vector<const FunctionDecl*> used_functions;
         std::vector<const RecordDecl*> used_structs;
         std::vector<const VarDecl*> used_constants;
