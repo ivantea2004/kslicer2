@@ -183,6 +183,25 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         return codegen.buffer;
     }
 
+    std::string args_pack(const FunctionDecl* decl) {
+        std::string out;
+        for (size_t i = 0; i < decl->getNumParams(); ++i) {
+            out += decl->getParamDecl(i)->getNameAsString();
+            out += i + 1 < decl->getNumParams() ? ", " : "";
+        }
+        return out;
+    }
+
+    std::string args_decls_pack(const FunctionDecl* decl) {
+        std::string out;
+        for (size_t i = 0; i < decl->getNumParams(); ++i) {
+            auto p = decl->getParamDecl(i);
+            out += render_type_name(p->getType()) + " " + p->getNameAsString();
+            out += i + 1 < decl->getNumParams() ? ", " : "";
+        }
+        return out;
+    }
+
     bool codegen(std::filesystem::path kslicer_directory, const Config& config, const Context& info) {
 
         auto class_directory = config.sources[0].parent_path();
@@ -195,10 +214,12 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
         std::string build_cmds = "";
 
+        data["KernelsDecls"] = json::array();
         data["Kernels"] = json::array();
         for (const KernelFunctionInfo& i : info.kernels) {
             auto kernel = json::object();
-            kernel["Name"] = i.decl->getNameAsString().substr(9);
+            std::string name = i.decl->getNameAsString().substr(9);
+            kernel["Name"] = name;
             kernel["OriginalName"] = i.decl->getNameAsString();
             kernel["IsMega"] = false;
             kernel["IsGraphics"] = false;
@@ -211,20 +232,24 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             KSLICER_ASSERT(i.loops.size() == 1);
             const NDKernelInfo& loop = i.loops[0];
 
-            {
-                std::string decl;
-                decl += i.decl->getNameAsString().substr(9) + "Cmd";
-                decl += "(";
-                for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-                    decl += render_type_name(i.decl->getParamDecl(j)->getType());
-                    decl += " ";
-                    decl += i.decl->getParamDecl(j)->getNameAsString();
-                    if (j < i.decl->getNumParams() - 1)
-                        decl += ", ";
-                }
-                decl += ")";
-                kernel["Decl"] = decl;
-            }
+            kernel["Decl"] = name + "Cmd(" + args_decls_pack(i.decl) + ")";
+            data["KernelsDecls"].push_back("virtual " + render_type_name(i.decl->getReturnType()) + " " + name +
+                                           "Cmd(" + args_decls_pack(i.decl) + ");");
+
+            // {
+            //     std::string decl;
+            //     decl += i.decl->getNameAsString().substr(9) + "Cmd";
+            //     decl += "(";
+            //     for (size_t j = 0; j < i.decl->getNumParams(); j++) {
+            //         decl += render_type_name(i.decl->getParamDecl(j)->getType());
+            //         decl += " ";
+            //         decl += i.decl->getParamDecl(j)->getNameAsString();
+            //         if (j < i.decl->getNumParams() - 1)
+            //             decl += ", ";
+            //     }
+            //     decl += ")";
+            //     kernel["Decl"] = decl;
+            // }
 
             kernel["WGSizeX"] = loop.get_work_group_size(0);
             kernel["WGSizeY"] = loop.get_work_group_size(1);
@@ -287,24 +312,24 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         }
         (void)write_entire_text_file(config.shaders_directory / "build_slang.bat", build_cmds);
 
-        data["KernelsDecls"] = json::array();
-        for (const KernelFunctionInfo& i : info.kernels) {
-            std::string decl;
-            decl += "virtual ";
-            decl += render_type_name(i.decl->getReturnType());
-            decl += " ";
-            decl += i.decl->getNameAsString().substr(9) + "Cmd";
-            decl += "(";
-            for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-                decl += render_type_name(i.decl->getParamDecl(j)->getType());
-                decl += " ";
-                decl += i.decl->getParamDecl(j)->getNameAsString();
-                if (j < i.decl->getNumParams() - 1)
-                    decl += ", ";
-            }
-            decl += ");";
-            data["KernelsDecls"].push_back(decl);
-        }
+        // data["KernelsDecls"] = json::array();
+        // for (const KernelFunctionInfo& i : info.kernels) {
+        //     std::string decl;
+        //     decl += "virtual ";
+        //     decl += render_type_name(i.decl->getReturnType());
+        //     decl += " ";
+        //     decl += i.decl->getNameAsString().substr(9) + "Cmd";
+        //     decl += "(";
+        //     for (size_t j = 0; j < i.decl->getNumParams(); j++) {
+        //         decl += render_type_name(i.decl->getParamDecl(j)->getType());
+        //         decl += " ";
+        //         decl += i.decl->getParamDecl(j)->getNameAsString();
+        //         if (j < i.decl->getNumParams() - 1)
+        //             decl += ", ";
+        //     }
+        //     decl += ");";
+        //     data["KernelsDecls"].push_back(decl);
+        // }
 
         /* -------------------------------------------------------------------------- */
         /*                              Control functions                             */
@@ -327,19 +352,19 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             out["Name"] = name;
             out["ReturnType"] = render_type_name(decl->getReturnType());
 
-            std::string args_sequence;
-            std::string args_decls_sequence;
+            // std::string args_sequence;
+            // std::string args_decls_sequence;
 
-            for (size_t i = 0; i < decl->getNumParams(); ++i) {
-                auto p = decl->getParamDecl(i);
-                auto [type, name] = VarDeclInfo(p);
+            // for (size_t i = 0; i < decl->getNumParams(); ++i) {
+            //     auto p = decl->getParamDecl(i);
+            //     auto [type, name] = VarDeclInfo(p);
 
-                args_decls_sequence += type + " " + name;
-                args_decls_sequence += i + 1 < decl->getNumParams() ? ", " : "";
+            //     args_decls_sequence += type + " " + name;
+            //     args_decls_sequence += i + 1 < decl->getNumParams() ? ", " : "";
 
-                args_sequence += name;
-                args_sequence += i + 1 < decl->getNumParams() ? ", " : "";
-            }
+            //     args_sequence += name;
+            //     args_sequence += i + 1 < decl->getNumParams() ? ", " : "";
+            // }
 
             // out["InOutVars"] = json::array();
             // for (size_t i = 0; i < decl->getNumParams(); ++i) {
@@ -352,8 +377,8 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             //     }
             // }
 
-            out["DeclOrig"] = name + "(" + args_decls_sequence + ")";
-            out["Decl"] = name + "Cmd(VkCommandBuffer a_commandBuffer, " + args_decls_sequence + ")";
+            out["DeclOrig"] = name + "(" + args_decls_pack(decl) + ")";
+            out["Decl"] = name + "Cmd(VkCommandBuffer a_commandBuffer, " + args_decls_pack(decl) + ")";
             out["MainFuncDeclCmd"] = out["Decl"];
             out["OverrideMe"] = true;
 
@@ -362,19 +387,19 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             out["MainFuncTextCmd"] = codegen.buffer;
 
             out["FullImpl"] = json::object();
-            out["FullImpl"]["ArgsOnCall"] = args_sequence;
+            out["FullImpl"]["ArgsOnCall"] = args_pack(decl);
             out["FullImpl"]["InputData"] = json::array();
             out["FullImpl"]["OutputData"] = json::array();
             out["InOutVars"] = json::array();
 
-            std::string in_out_args_sequence;
+            std::string in_out_args_pack;
             for (auto i : control_function.in_out_vars) {
                 auto var = json::object();
                 var["IsTexture"] = false;
                 var["Name"] = i->getNameAsString();
                 var["DataSize"] = control_function.get_size(i);
                 var["DataType"] = render_type_name(i->getType()->getPointeeType());
-                in_out_args_sequence += i->getNameAsString() + "GPU" + ", 0, ";
+                in_out_args_pack += i->getNameAsString() + "GPU" + ", 0, ";
                 out["InOutVars"].push_back(var);
                 if (control_function.is_input(i)) {
                     out["FullImpl"]["InputData"].push_back(var);
@@ -400,7 +425,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             //         }
             //     }
             // }
-            out["FullImpl"]["ArgsOnSetInOut"] = in_out_args_sequence + " 0";
+            out["FullImpl"]["ArgsOnSetInOut"] = in_out_args_pack + " 0";
             out["FullImpl"]["HasImages"] = false;
 
             out["DescriptorSets"] = json::array();
