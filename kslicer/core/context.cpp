@@ -35,47 +35,47 @@ namespace kslicer {
             }
         }
 
-        for (auto stmt : traverse_statement(decl->getBody())) {
-            if (auto method = match_this_method_call(stmt); method && ctx.get_kernel(method)) {
-                KernelCallInfo call_info{};
-                auto expr = dyn_cast<CXXMemberCallExpr>(stmt);
-                const KernelFunctionInfo* kernel_function = ctx.get_kernel(method);
-                KSLICER_ASSERT(kernel_function->loops.size() == 1);
-                const NDKernelInfo& kernel = kernel_function->loops[0];
-                call_info.kernel_name = kernel.name;
+        // for (auto stmt : traverse_statement(decl->getBody())) {
+        //     if (auto method = match_this_method_call(stmt); method && ctx.get_kernel(method)) {
+        //         KernelCallInfo call_info{};
+        //         auto expr = dyn_cast<CXXMemberCallExpr>(stmt);
+        //         const KernelFunctionInfo* kernel_function = ctx.get_kernel(method);
+        //         KSLICER_ASSERT(kernel_function->loops.size() == 1);
+        //         const NDKernelInfo& kernel = kernel_function->loops[0];
+        //         call_info.kernel_name = kernel.name;
 
-                for (size_t i = 0; i < expr->getNumArgs(); ++i) {
-                    auto arg = expr->getArg(i)->IgnoreParenImpCasts();
-                    bool arg_is_used = contains(kernel.used_buffer_args, kernel_function->decl->getParamDecl(i));
-                    if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
-                        if (method->getNameAsString() == "data") {
-                            if (arg_is_used) {
-                                call_info.bindings.push_back({BindingKind::FIELD, buffer});
-                            }
-                        } else {
-                            diagnostic(Error("expected .data()"), arg->getExprLoc());
-                        }
-                    } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
-                        if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
-                            if (p->getType()->isPointerType()) {
-                                if (arg_is_used) {
-                                    call_info.bindings.push_back({BindingKind::IN_OUT, p});
-                                }
-                            }
-                        }
-                    }
-                }
+        //         for (size_t i = 0; i < expr->getNumArgs(); ++i) {
+        //             auto arg = expr->getArg(i)->IgnoreParenImpCasts();
+        //             bool arg_is_used = contains(kernel.used_buffer_args, kernel_function->decl->getParamDecl(i));
+        //             if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
+        //                 if (method->getNameAsString() == "data") {
+        //                     if (arg_is_used) {
+        //                         call_info.bindings.push_back({BindingKind::FIELD, buffer});
+        //                     }
+        //                 } else {
+        //                     diagnostic(Error("expected .data()"), arg->getExprLoc());
+        //                 }
+        //             } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
+        //                 if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
+        //                     if (p->getType()->isPointerType()) {
+        //                         if (arg_is_used) {
+        //                             call_info.bindings.push_back({BindingKind::IN_OUT, p});
+        //                         }
+        //                     }
+        //                 }
+        //             }
+        //         }
 
-                for (auto i : kernel.used_buffer_fields) {
-                    call_info.bindings.push_back({BindingKind::FIELD, i});
-                }
+        //         for (auto i : kernel.used_buffer_fields) {
+        //             call_info.bindings.push_back({BindingKind::FIELD, i});
+        //         }
 
-                ctx.kernel_calls.push_back(call_info);
-                kernel_calls_end++;
-            }
-        }
+        //         ctx.kernel_calls.push_back(call_info);
+        //         kernel_calls_end++;
+        //     }
+        // }
 
-        ControlFunctionCodegen codegen(ctx, *this, kernel_calls_begin);
+        ControlFunctionCodegen codegen(ctx, *this);
         codegen.render_statement(decl->getBody(), 0);
         body = codegen.buffer;
     }

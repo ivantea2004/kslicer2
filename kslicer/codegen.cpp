@@ -338,52 +338,43 @@ namespace kslicer {
 
     void ControlFunctionCodegen::render_this_method_call(const CXXMemberCallExpr* expr) {
 
-        // const ControlFunctionInfo* control_function = info_.get_control_function(decl_);
-        bool is_kernel_call = false;
+        if (auto kernel_function = ctx_.get_kernel(expr->getMethodDecl())) {
+            KSLICER_ASSERT(kernel_function->loops.size() == 1);
+            const NDKernelInfo& kernel = kernel_function->loops[0];
+            KernelCallInfo call_info{kernel.name};
 
-        for (size_t i = control_function_.kernel_calls_begin; i < control_function_.kernel_calls_end; ++i) {
-            const KernelCallInfo& call = ctx_.kernel_calls[i];
-            if (call.kernel_name == expr->getMethodDecl()->getNameAsString().substr(9)) {
-                is_kernel_call = true;
-                const KernelFunctionInfo* kernel = ctx_.get_kernel(expr->getMethodDecl());
-                size_t ds_index = ds_index_++;
-
-                /*
-
-                 {
-                    vkCmdBindDescriptorSets(a_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
-                RaymarchGrid_BresenhamLayout, 0, 1, &m_allGeneratedDS[5], 0, nullptr);
-                    RaymarchGrid_BresenhamCmd(m_packedXY_width * m_packedXY_height, sample %m_preset.spp,
-                m_colorBuffer.data()); vkCmdPipelineBarrier(m_currCmdBuffer, prevStageBits,
-                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &memoryBarrier, 0, nullptr, 0, nullptr); prevStageBits =
-                VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+            for (size_t i = 0; i < expr->getNumArgs(); ++i) {
+                auto arg = expr->getArg(i)->IgnoreParenImpCasts();
+                bool arg_is_used = contains(kernel.used_buffer_args, kernel_function->decl->getParamDecl(i));
+                if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
+                    if (method->getNameAsString() == "data") {
+                        if (arg_is_used) {
+                            call_info.bindings.push_back({BindingKind::FIELD, buffer});
+                        }
+                    } else {
+                        diagnostic(Error("expected .data()"), arg->getExprLoc());
+                    }
+                } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
+                    if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
+                        if (p->getType()->isPointerType()) {
+                            if (arg_is_used) {
+                                call_info.bindings.push_back({BindingKind::IN_OUT, p});
+                            }
+                        }
+                    }
                 }
-                */
-                render_text("{ ");
-                render_text("vkCmdBindDescriptorSets(a_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, ");
-                render_text(kernel->decl->getNameAsString().substr(9) + "Layout");
-                render_text(", 0, 1, &m_allGeneratedDS[");
-                render_text(std::to_string(ds_index));
-                render_text("], 0, nullptr);");
-
-                render_text(kernel->decl->getNameAsString().substr(9) + "Cmd");
-                render_text("(");
-                for (size_t i = 0; i < expr->getNumArgs(); i++) {
-                    render_expression(expr->getArg(i));
-                    if (i < expr->getNumArgs() - 1)
-                        render_text(", ");
-                }
-                render_text(")");
-                render_text(";");
-                render_text("vkCmdPipelineBarrier(m_currCmdBuffer, prevStageBits,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "
-                            "0, 1, &memoryBarrier, 0, nullptr, 0, nullptr);");
-                render_text("prevStageBits = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;");
-                render_text("}");
-
-                break;
             }
-        }
-        if (!is_kernel_call) {
+
+            for (auto i : kernel.used_buffer_fields) {
+                call_info.bindings.push_back({BindingKind::FIELD, i});
+            }
+
+            ctx_.kernel_calls.push_back(call_info);
+            control_function_.kernel_calls_end++;
+
+            render_kernel_call(expr, control_function_.kernel_calls_end - 1);
+
+        } else {
             render_text("this->");
             render_text(expr->getMethodDecl()->getNameAsString());
             render_text("(");
@@ -393,6 +384,86 @@ namespace kslicer {
             }
             render_text(")");
         }
+
+        // const ControlFunctionInfo* control_function = info_.get_control_function(decl_);
+        // bool is_kernel_call = false;
+
+        // for (size_t i = control_function_.kernel_calls_begin; i < control_function_.kernel_calls_end; ++i) {
+        //     const KernelCallInfo& call = ctx_.kernel_calls[i];
+        //     if (call.kernel_name == expr->getMethodDecl()->getNameAsString().substr(9)) {
+        //         is_kernel_call = true;
+        //         const KernelFunctionInfo* kernel = ctx_.get_kernel(expr->getMethodDecl());
+        //         size_t ds_index = ds_index_++;
+
+        //         /*
+
+        //          {
+        //             vkCmdBindDescriptorSets(a_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+        //         RaymarchGrid_BresenhamLayout, 0, 1, &m_allGeneratedDS[5], 0, nullptr);
+        //             RaymarchGrid_BresenhamCmd(m_packedXY_width * m_packedXY_height, sample %m_preset.spp,
+        //         m_colorBuffer.data()); vkCmdPipelineBarrier(m_currCmdBuffer, prevStageBits,
+        //         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &memoryBarrier, 0, nullptr, 0, nullptr); prevStageBits =
+        //         VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+        //         }
+        //         */
+        //         render_text("{ ");
+        //         render_text("vkCmdBindDescriptorSets(a_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, ");
+        //         render_text(kernel->decl->getNameAsString().substr(9) + "Layout");
+        //         render_text(", 0, 1, &m_allGeneratedDS[");
+        //         render_text(std::to_string(ds_index));
+        //         render_text("], 0, nullptr);");
+
+        //         render_text(kernel->decl->getNameAsString().substr(9) + "Cmd");
+        //         render_text("(");
+        //         for (size_t i = 0; i < expr->getNumArgs(); i++) {
+        //             render_expression(expr->getArg(i));
+        //             if (i < expr->getNumArgs() - 1)
+        //                 render_text(", ");
+        //         }
+        //         render_text(")");
+        //         render_text(";");
+        //         render_text("vkCmdPipelineBarrier(m_currCmdBuffer,
+        //         prevStageBits,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "
+        //                     "0, 1, &memoryBarrier, 0, nullptr, 0, nullptr);");
+        //         render_text("prevStageBits = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;");
+        //         render_text("}");
+
+        //         break;
+        //     }
+        // }
+        // if (!is_kernel_call) {
+        //     render_text("this->");
+        //     render_text(expr->getMethodDecl()->getNameAsString());
+        //     render_text("(");
+        //     for (size_t i = 0; i < expr->getNumArgs(); ++i) {
+        //         render_expression(expr->getArg(i));
+        //         render_text(i + 1 < expr->getNumArgs() ? ", " : "");
+        //     }
+        //     render_text(")");
+        // }
+    }
+
+    void ControlFunctionCodegen::render_kernel_call(const CXXMemberCallExpr* expr, uint32_t kernel_call) {
+        const KernelCallInfo& call = ctx_.kernel_calls[kernel_call];
+        render_text("{ ");
+        render_text("vkCmdBindDescriptorSets(a_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, ");
+        render_text(call.kernel_name + "Layout");
+        render_text(", 0, 1, &m_allGeneratedDS[");
+        render_text(std::to_string(kernel_call));
+        render_text("], 0, nullptr);");
+
+        render_text(call.kernel_name + "Cmd");
+        render_text("(");
+        for (size_t i = 0; i < expr->getNumArgs(); ++i) {
+            render_expression(expr->getArg(i));
+            render_text(i + 1 < expr->getNumArgs() ? ", " : "");
+        }
+        render_text(")");
+        render_text(";");
+        render_text("vkCmdPipelineBarrier(m_currCmdBuffer, prevStageBits,VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, "
+                    "0, 1, &memoryBarrier, 0, nullptr, 0, nullptr);");
+        render_text("prevStageBits = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;");
+        render_text("}");
     }
 
     void KernelCodegen::render_this_method_call(const CXXMemberCallExpr* expr) {

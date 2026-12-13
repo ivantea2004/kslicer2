@@ -38,9 +38,10 @@ namespace kslicer {
 
     class ControlFunctionCodegen : public Codegen {
     public:
-        ControlFunctionCodegen(const Context& ctx, const ControlFunctionInfo& control_function, size_t ds_index)
-            : ctx_(ctx), control_function_(control_function), ds_index_(ds_index) {}
+        ControlFunctionCodegen(Context& ctx, ControlFunctionInfo& control_function)
+            : ctx_(ctx), control_function_(control_function) {}
 
+        void render_kernel_call(const CXXMemberCallExpr* expr, uint32_t kernel_call);
         void render_this_method_call(const CXXMemberCallExpr* expr) override;
         void render_this_regular_field_access(const FieldDecl* field) override {
             render_text("this->" + name_of(field));
@@ -60,9 +61,8 @@ namespace kslicer {
             render_text("this->" + name_of(buffer) + ".capacity()");
         }
 
-        const Context& ctx_;
-        const ControlFunctionInfo& control_function_;
-        size_t ds_index_;
+        Context& ctx_;
+        ControlFunctionInfo& control_function_;
     };
 
     class KernelCodegen : public Codegen {
