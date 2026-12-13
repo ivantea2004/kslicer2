@@ -236,21 +236,6 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             data["KernelsDecls"].push_back("virtual " + render_type_name(i.decl->getReturnType()) + " " + name +
                                            "Cmd(" + args_decls_pack(i.decl) + ");");
 
-            // {
-            //     std::string decl;
-            //     decl += i.decl->getNameAsString().substr(9) + "Cmd";
-            //     decl += "(";
-            //     for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-            //         decl += render_type_name(i.decl->getParamDecl(j)->getType());
-            //         decl += " ";
-            //         decl += i.decl->getParamDecl(j)->getNameAsString();
-            //         if (j < i.decl->getNumParams() - 1)
-            //             decl += ", ";
-            //     }
-            //     decl += ")";
-            //     kernel["Decl"] = decl;
-            // }
-
             kernel["WGSizeX"] = loop.get_work_group_size(0);
             kernel["WGSizeY"] = loop.get_work_group_size(1);
             kernel["WGSizeZ"] = loop.get_work_group_size(2);
@@ -274,28 +259,6 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["tidY"] = loop.get_dimentions() > 1 ? loop.bounds_args[1]->getNameAsString() : "1";
             kernel["tidZ"] = loop.get_dimentions() > 2 ? loop.bounds_args[2]->getNameAsString() : "1";
             kernel["EnableBlockExpansion"] = false;
-
-            // auto args = json::array();
-            // for (auto binding : loop.used_buffer_fields) {
-            //     auto arg = json::object();
-            //     arg["Name"] = "m_vdata" + binding->getNameAsString();
-            //     arg["Id"] = args.size();
-            //     arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
-            //     arg["IsTextureArray"] = false;
-            //     arg["Count"] = 1;
-            //     args.push_back(arg);
-            // }
-            // for (auto binding : loop.used_buffer_args) {
-            //     auto arg = json::object();
-            //     arg["Name"] = "m_vdata" + binding->getNameAsString();
-            //     arg["Id"] = args.size();
-            //     arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
-            //     arg["IsTextureArray"] = false;
-            //     arg["Count"] = 1;
-            //     args.push_back(arg);
-            // }
-            // kernel["Args"] = args;
-            // kernel["ArgCount"] = args.size();
             kernel["IsRTV"] = false;
 
             {
@@ -311,25 +274,6 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             data["Kernels"].push_back(kernel);
         }
         (void)write_entire_text_file(config.shaders_directory / "build_slang.bat", build_cmds);
-
-        // data["KernelsDecls"] = json::array();
-        // for (const KernelFunctionInfo& i : info.kernels) {
-        //     std::string decl;
-        //     decl += "virtual ";
-        //     decl += render_type_name(i.decl->getReturnType());
-        //     decl += " ";
-        //     decl += i.decl->getNameAsString().substr(9) + "Cmd";
-        //     decl += "(";
-        //     for (size_t j = 0; j < i.decl->getNumParams(); j++) {
-        //         decl += render_type_name(i.decl->getParamDecl(j)->getType());
-        //         decl += " ";
-        //         decl += i.decl->getParamDecl(j)->getNameAsString();
-        //         if (j < i.decl->getNumParams() - 1)
-        //             decl += ", ";
-        //     }
-        //     decl += ");";
-        //     data["KernelsDecls"].push_back(decl);
-        // }
 
         /* -------------------------------------------------------------------------- */
         /*                              Control functions                             */
@@ -351,31 +295,6 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             out["LocalVarsBuffersDecl"] = {};
             out["Name"] = name;
             out["ReturnType"] = render_type_name(decl->getReturnType());
-
-            // std::string args_sequence;
-            // std::string args_decls_sequence;
-
-            // for (size_t i = 0; i < decl->getNumParams(); ++i) {
-            //     auto p = decl->getParamDecl(i);
-            //     auto [type, name] = VarDeclInfo(p);
-
-            //     args_decls_sequence += type + " " + name;
-            //     args_decls_sequence += i + 1 < decl->getNumParams() ? ", " : "";
-
-            //     args_sequence += name;
-            //     args_sequence += i + 1 < decl->getNumParams() ? ", " : "";
-            // }
-
-            // out["InOutVars"] = json::array();
-            // for (size_t i = 0; i < decl->getNumParams(); ++i) {
-            //     auto p = decl->getParamDecl(i);
-            //     if (p->getType()->isPointerType()) {
-            //         auto in_out_var = json::object();
-            //         in_out_var["IsTexture"] = false;
-            //         in_out_var["Name"] = p->getNameAsString();
-            //         out["InOutVars"].push_back(in_out_var);
-            //     }
-            // }
 
             out["DeclOrig"] = name + "(" + args_decls_pack(decl) + ")";
             out["Decl"] = name + "Cmd(VkCommandBuffer a_commandBuffer, " + args_decls_pack(decl) + ")";
@@ -407,24 +326,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                     out["FullImpl"]["OutputData"].push_back(var);
                 }
             }
-            // for (size_t i = 0; i < decl->getNumParams(); ++i) {
-            //     auto p = decl->getParamDecl(i);
-            //     if (p->getType()->isPointerType()) {
-            //         auto size_value = get_size_annotation(p);
-            //         auto var = json::object();
-            //         var["IsTexture"] = false;
-            //         var["Name"] = p->getNameAsString();
-            //         var["DataSize"] = size_value;
-            //         var["DataType"] = render_type_name(p->getType()->getPointeeType());
-            //         in_out_args_sequence += p->getNameAsString() + "GPU" + ", 0, ";
 
-            //         if (p->getType()->getPointeeType().hasQualifiers()) {
-            //             out["FullImpl"]["InputData"].push_back(var);
-            //         } else {
-            //             out["FullImpl"]["OutputData"].push_back(var);
-            //         }
-            //     }
-            // }
             out["FullImpl"]["ArgsOnSetInOut"] = in_out_args_pack + " 0";
             out["FullImpl"]["HasImages"] = false;
 
@@ -471,33 +373,6 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                     }
                 }
 
-                // for (size_t j = 0; j < call_expr.expr->getNumArgs(); j++) {
-                //     auto arg = call_expr.expr->getArg(j)->IgnoreParenImpCasts();
-                //     if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
-                //         if (method->getNameAsString() == "data") {
-                //             add_buffer("m_vdata." + buffer->getNameAsString());
-                //         } else {
-                //             diagnostic(Error("expected .data()"), arg->getExprLoc());
-                //         }
-                //     } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
-                //         if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
-                //             if (p->getType()->isPointerType()) {
-                //                 add_buffer(control_function.decl->getNameAsString() + "_local." +
-                //                 p->getNameAsString());
-                //             }
-                //         }
-                //     }
-                // }
-
-                // for (auto binding : loop.used_buffer_fields) {
-                //     // if (binding.is_implicit()) {
-                //     add_buffer("m_vdata." + binding->getNameAsString());
-                //     // }
-                //     // if (!dyn_cast<FieldDecl>(binding)) {
-                //     //     continue;
-                //     // }
-                //     // add_buffer("m_vdata." + binding->getNameAsString());
-                // }
                 ds["ArgNumber"] = index;
                 for (auto& i : data["Kernels"]) {
                     if (i["OriginalName"] == kernel->decl->getNameAsString()) {
