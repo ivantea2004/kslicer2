@@ -250,27 +250,27 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["tidZ"] = loop.get_dimentions() > 2 ? loop.bounds_args[2]->getNameAsString() : "1";
             kernel["EnableBlockExpansion"] = false;
 
-            auto args = json::array();
-            for (auto binding : loop.used_buffer_fields) {
-                auto arg = json::object();
-                arg["Name"] = "m_vdata" + binding->getNameAsString();
-                arg["Id"] = args.size();
-                arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
-                arg["IsTextureArray"] = false;
-                arg["Count"] = 1;
-                args.push_back(arg);
-            }
-            for (auto binding : loop.used_buffer_args) {
-                auto arg = json::object();
-                arg["Name"] = "m_vdata" + binding->getNameAsString();
-                arg["Id"] = args.size();
-                arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
-                arg["IsTextureArray"] = false;
-                arg["Count"] = 1;
-                args.push_back(arg);
-            }
-            kernel["Args"] = args;
-            kernel["ArgCount"] = args.size();
+            // auto args = json::array();
+            // for (auto binding : loop.used_buffer_fields) {
+            //     auto arg = json::object();
+            //     arg["Name"] = "m_vdata" + binding->getNameAsString();
+            //     arg["Id"] = args.size();
+            //     arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
+            //     arg["IsTextureArray"] = false;
+            //     arg["Count"] = 1;
+            //     args.push_back(arg);
+            // }
+            // for (auto binding : loop.used_buffer_args) {
+            //     auto arg = json::object();
+            //     arg["Name"] = "m_vdata" + binding->getNameAsString();
+            //     arg["Id"] = args.size();
+            //     arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
+            //     arg["IsTextureArray"] = false;
+            //     arg["Count"] = 1;
+            //     args.push_back(arg);
+            // }
+            // kernel["Args"] = args;
+            // kernel["ArgCount"] = args.size();
             kernel["IsRTV"] = false;
 
             {
@@ -428,6 +428,8 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                     arg["IsTexture"] = false;
                     arg["IsTextureArray"] = false;
                     arg["IsAccelStruct"] = false;
+                    arg["Type"] = "VK_DESCRIPTOR_TYPE_STORAGE_BUFFER";
+                    arg["Count"] = 1;
                     arg["Id"] = index++;
                     arg["Name"] = name;
                     descriptors_count++;
@@ -472,6 +474,13 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                 //     // add_buffer("m_vdata." + binding->getNameAsString());
                 // }
                 ds["ArgNumber"] = index;
+                for (auto& i : data["Kernels"]) {
+                    if (i["OriginalName"] == kernel->decl->getNameAsString()) {
+                        i["Args"] = ds["Args"];
+                        i["ArgCount"] = ds["ArgNumber"];
+                    }
+                }
+
                 data["DescriptorSetsAll"].push_back(ds);
                 out["DescriptorSets"].push_back(ds);
             }
