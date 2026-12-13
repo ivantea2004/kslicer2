@@ -25,14 +25,15 @@ namespace kslicer {
     };
 
     struct ControlFunctionInfo {
-        ControlFunctionInfo(const Context& ctx, const CXXMethodDecl* decl);
+        ControlFunctionInfo(Context& ctx, const CXXMethodDecl* decl);
 
         bool is_input(const ParmVarDecl* var);
         std::string get_size(const ParmVarDecl* var);
 
         const CXXMethodDecl* decl;
         std::vector<const ParmVarDecl*> in_out_vars;
-        std::vector<KernelCallInfo> kernel_calls;
+        size_t kernel_calls_begin;
+        size_t kernel_calls_end;
     };
 
     struct Context {
@@ -45,6 +46,8 @@ namespace kslicer {
 
         std::vector<ControlFunctionInfo> control_functions;
         const ControlFunctionInfo* get_control_function(const CXXMethodDecl* decl) const;
+
+        std::vector<KernelCallInfo> kernel_calls;
 
         std::vector<const FieldDecl*> all_used_regular_fields;
         std::vector<const FieldDecl*> all_used_buffer_fields;

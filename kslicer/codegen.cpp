@@ -341,8 +341,9 @@ namespace kslicer {
         const ControlFunctionInfo* control_function = info_.get_control_function(decl_);
         bool is_kernel_call = false;
 
-        for (auto i : control_function->kernel_calls) {
-            if (i.kernel_name == expr->getMethodDecl()->getNameAsString().substr(9)) {
+        for (size_t i = control_function->kernel_calls_begin; i < control_function->kernel_calls_end; ++i) {
+            const KernelCallInfo& call = info_.kernel_calls[i];
+            if (call.kernel_name == expr->getMethodDecl()->getNameAsString().substr(9)) {
                 is_kernel_call = true;
                 const KernelFunctionInfo* kernel = info_.get_kernel(expr->getMethodDecl());
                 size_t ds_index = ds_index_++;

@@ -23,7 +23,9 @@ namespace kslicer {
         return "MISSING";
     }
 
-    ControlFunctionInfo::ControlFunctionInfo(const Context& ctx, const CXXMethodDecl* decl) : decl(decl) {
+    ControlFunctionInfo::ControlFunctionInfo(Context& ctx, const CXXMethodDecl* decl) : decl(decl) {
+        kernel_calls_begin = ctx.kernel_calls.size();
+        kernel_calls_end = ctx.kernel_calls.size();
 
         for (size_t i = 0; i < decl->getNumParams(); ++i) {
             auto p = decl->getParamDecl(i);
@@ -67,7 +69,8 @@ namespace kslicer {
                     call_info.bindings.push_back({BindingKind::FIELD, i});
                 }
 
-                kernel_calls.push_back(call_info);
+                ctx.kernel_calls.push_back(call_info);
+                kernel_calls_end++;
             }
         }
     }

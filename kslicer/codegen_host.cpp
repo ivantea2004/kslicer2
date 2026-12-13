@@ -323,7 +323,8 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
             out["DescriptorSets"] = json::array();
 
-            for (const KernelCallInfo& call : control_function.kernel_calls) {
+            for (size_t i = control_function.kernel_calls_begin; i < control_function.kernel_calls_end; ++i) {
+                const KernelCallInfo& call = info.kernel_calls[i];
                 auto& kernel = find_kernel_with_name(call.kernel_name);
 
                 auto ds = json::object();
