@@ -390,14 +390,16 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
             out["DescriptorSets"] = json::array();
 
-            for (auto call_expr : control_function.kernel_calls) {
-                const KernelFunctionInfo* kernel = info.get_kernel(call_expr->getMethodDecl());
-                KSLICER_ASSERT(kernel->loops.size() == 1);
-                const NDKernelInfo& loop = kernel->loops[0];
+            for (const KernelCallInfo& call : control_function.kernel_calls) {
+                const KernelFunctionInfo* kernel = info.get_kernel(call.expr->getMethodDecl());
+                // KSLICER_ASSERT(kernel->loops.size() == 1);
+                // const NDKernelInfo& loop = kernel->loops[0];
                 auto ds = json::object();
                 ds["Id"] = descriptor_sets_count++;
-                ds["KernelName"] = kernel->decl->getNameAsString();
-                ds["ArgNames"] = "ARG_NAMES()";
+                // ds["KernelName"] = kernel->decl->getNameAsString();
+                // ds["ArgNames"] = "ARG_NAMES()";
+                ds["KernelName"] = "UNNAMED_KERNEL";
+                ds["ArgNames"] = "UNNAMED_ARGS";
                 ds["IsServiceCall"] = false;
                 ds["IsVirtual"] = false;
                 // ds["ArgNumber"] = kernel->bindings.size();
@@ -417,32 +419,43 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                     ds["Args"].push_back(arg);
                 };
 
-                for (size_t j = 0; j < call_expr->getNumArgs(); j++) {
-                    auto arg = call_expr->getArg(j)->IgnoreParenImpCasts();
-                    if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
-                        if (method->getNameAsString() == "data") {
-                            add_buffer("m_vdata." + buffer->getNameAsString());
-                        } else {
-                            diagnostic(Error("expected .data()"), arg->getExprLoc());
-                        }
-                    } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
-                        if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
-                            if (p->getType()->isPointerType()) {
-                                add_buffer(control_function.decl->getNameAsString() + "_local." + p->getNameAsString());
-                            }
-                        }
+                for (auto i : call.bindings) {
+                    if (i.kind == BindingKind::IN_OUT) {
+                        add_buffer(control_function.decl->getNameAsString() + "_local." + i.decl->getNameAsString());
+                    } else if (i.kind == BindingKind::FIELD) {
+                        add_buffer("m_vdata." + i.decl->getNameAsString());
+                    } else {
+                        KSLICER_ASSERT(false);
                     }
                 }
 
-                for (auto binding : loop.used_buffer_fields) {
-                    // if (binding.is_implicit()) {
-                    add_buffer("m_vdata." + binding->getNameAsString());
-                    // }
-                    // if (!dyn_cast<FieldDecl>(binding)) {
-                    //     continue;
-                    // }
-                    // add_buffer("m_vdata." + binding->getNameAsString());
-                }
+                // for (size_t j = 0; j < call_expr.expr->getNumArgs(); j++) {
+                //     auto arg = call_expr.expr->getArg(j)->IgnoreParenImpCasts();
+                //     if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
+                //         if (method->getNameAsString() == "data") {
+                //             add_buffer("m_vdata." + buffer->getNameAsString());
+                //         } else {
+                //             diagnostic(Error("expected .data()"), arg->getExprLoc());
+                //         }
+                //     } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
+                //         if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
+                //             if (p->getType()->isPointerType()) {
+                //                 add_buffer(control_function.decl->getNameAsString() + "_local." +
+                //                 p->getNameAsString());
+                //             }
+                //         }
+                //     }
+                // }
+
+                // for (auto binding : loop.used_buffer_fields) {
+                //     // if (binding.is_implicit()) {
+                //     add_buffer("m_vdata." + binding->getNameAsString());
+                //     // }
+                //     // if (!dyn_cast<FieldDecl>(binding)) {
+                //     //     continue;
+                //     // }
+                //     // add_buffer("m_vdata." + binding->getNameAsString());
+                // }
                 ds["ArgNumber"] = index;
                 data["DescriptorSetsAll"].push_back(ds);
                 out["DescriptorSets"].push_back(ds);

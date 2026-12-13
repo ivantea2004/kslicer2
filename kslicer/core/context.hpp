@@ -11,9 +11,20 @@ namespace kslicer {
         std::vector<NDKernelInfo> loops = {};
     };
 
+    enum class BindingKind { NONE, FIELD, IN_OUT };
+    struct BindingInfo {
+        BindingKind kind;
+        const DeclaratorDecl* decl;
+    };
+
+    struct KernelCallInfo {
+        const CXXMemberCallExpr* expr;
+        std::vector<BindingInfo> bindings;
+    };
+
     struct ControlFunctionInfo {
         const CXXMethodDecl* decl = nullptr;
-        std::vector<const CXXMemberCallExpr*> kernel_calls = {};
+        std::vector<KernelCallInfo> kernel_calls = {};
     };
 
     struct Context {
