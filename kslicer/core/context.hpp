@@ -34,6 +34,7 @@ namespace kslicer {
         std::vector<const ParmVarDecl*> in_out_vars;
         size_t kernel_calls_begin;
         size_t kernel_calls_end;
+        std::string body;
     };
 
     struct Context {

@@ -1,4 +1,5 @@
 #include "kslicer/core/context.hpp"
+#include "kslicer/codegen.hpp"
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/assert.hpp"
 #include "kslicer/utils/diagnostics.hpp"
@@ -73,6 +74,10 @@ namespace kslicer {
                 kernel_calls_end++;
             }
         }
+
+        ControlFunctionCodegen codegen(ctx, *this, kernel_calls_begin);
+        codegen.render_statement(decl->getBody(), 0);
+        body = codegen.buffer;
     }
 
     bool ControlFunctionInfo::is_input(const ParmVarDecl* var) {

@@ -38,8 +38,8 @@ namespace kslicer {
 
     class ControlFunctionCodegen : public Codegen {
     public:
-        ControlFunctionCodegen(const Context& info, const CXXMethodDecl* decl, size_t ds_index)
-            : info_(info), decl_(decl), ds_index_(ds_index) {}
+        ControlFunctionCodegen(const Context& ctx, const ControlFunctionInfo& control_function, size_t ds_index)
+            : ctx_(ctx), control_function_(control_function), ds_index_(ds_index) {}
 
         void render_this_method_call(const CXXMemberCallExpr* expr) override;
         void render_this_regular_field_access(const FieldDecl* field) override {
@@ -60,8 +60,8 @@ namespace kslicer {
             render_text("this->" + name_of(buffer) + ".capacity()");
         }
 
-        const Context& info_;
-        const CXXMethodDecl* decl_;
+        const Context& ctx_;
+        const ControlFunctionInfo& control_function_;
         size_t ds_index_;
     };
 

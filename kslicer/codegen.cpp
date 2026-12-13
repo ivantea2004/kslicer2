@@ -338,14 +338,14 @@ namespace kslicer {
 
     void ControlFunctionCodegen::render_this_method_call(const CXXMemberCallExpr* expr) {
 
-        const ControlFunctionInfo* control_function = info_.get_control_function(decl_);
+        // const ControlFunctionInfo* control_function = info_.get_control_function(decl_);
         bool is_kernel_call = false;
 
-        for (size_t i = control_function->kernel_calls_begin; i < control_function->kernel_calls_end; ++i) {
-            const KernelCallInfo& call = info_.kernel_calls[i];
+        for (size_t i = control_function_.kernel_calls_begin; i < control_function_.kernel_calls_end; ++i) {
+            const KernelCallInfo& call = ctx_.kernel_calls[i];
             if (call.kernel_name == expr->getMethodDecl()->getNameAsString().substr(9)) {
                 is_kernel_call = true;
-                const KernelFunctionInfo* kernel = info_.get_kernel(expr->getMethodDecl());
+                const KernelFunctionInfo* kernel = ctx_.get_kernel(expr->getMethodDecl());
                 size_t ds_index = ds_index_++;
 
                 /*

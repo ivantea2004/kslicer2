@@ -292,9 +292,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             out["MainFuncDeclCmd"] = out["Decl"];
             out["OverrideMe"] = true;
 
-            ControlFunctionCodegen codegen(info, decl, descriptor_sets_count);
-            codegen.render_statement(decl->getBody(), 0);
-            out["MainFuncTextCmd"] = codegen.buffer;
+            out["MainFuncTextCmd"] = control_function.body;
 
             out["FullImpl"] = json::object();
             out["FullImpl"]["ArgsOnCall"] = args_pack(decl);
