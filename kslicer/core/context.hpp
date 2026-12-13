@@ -6,6 +6,8 @@
 namespace kslicer {
     using namespace clang;
 
+    struct Context;
+
     struct KernelFunctionInfo {
         const CXXMethodDecl* decl = nullptr;
         std::vector<NDKernelInfo> loops = {};
@@ -23,8 +25,14 @@ namespace kslicer {
     };
 
     struct ControlFunctionInfo {
-        const CXXMethodDecl* decl = nullptr;
-        std::vector<KernelCallInfo> kernel_calls = {};
+        ControlFunctionInfo(const Context& ctx, const CXXMethodDecl* decl);
+
+        bool is_input(const ParmVarDecl* var);
+        std::string get_size(const ParmVarDecl* var);
+
+        const CXXMethodDecl* decl;
+        std::vector<const ParmVarDecl*> in_out_vars;
+        std::vector<KernelCallInfo> kernel_calls;
     };
 
     struct Context {

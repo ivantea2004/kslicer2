@@ -29,21 +29,21 @@ namespace kslicer {
         std::string name;
     };
 
-    std::string get_size_annotation(const ParmVarDecl* p) {
-        std::string size_value;
-        for (const AnnotateAttr* attr : p->specific_attrs<AnnotateAttr>()) {
-            if (attr->getAnnotation() == StringRef{"kslicer::size"}) {
-                KSLICER_ASSERT(attr->args_size() == 1);
-                const StringLiteral* value = dyn_cast<StringLiteral>(*attr->args_begin());
-                KSLICER_ASSERT(value);
-                std::string text = string_from_source_range(value->getSourceRange());
-                return text.substr(1, text.length() - 2);
-            }
-        }
+    // std::string get_size_annotation(const ParmVarDecl* p) {
+    //     std::string size_value;
+    //     for (const AnnotateAttr* attr : p->specific_attrs<AnnotateAttr>()) {
+    //         if (attr->getAnnotation() == StringRef{"kslicer::size"}) {
+    //             KSLICER_ASSERT(attr->args_size() == 1);
+    //             const StringLiteral* value = dyn_cast<StringLiteral>(*attr->args_begin());
+    //             KSLICER_ASSERT(value);
+    //             std::string text = string_from_source_range(value->getSourceRange());
+    //             return text.substr(1, text.length() - 2);
+    //         }
+    //     }
 
-        diagnostic(Error("missing size annotation"), p->getLocation());
-        return "MISSING";
-    }
+    //     diagnostic(Error("missing size annotation"), p->getLocation());
+    //     return "MISSING";
+    // }
 
     std::string codegen_shader_source(const Context& context, const KernelFunctionInfo& info) {
         KSLICER_ASSERT(info.loops.size() == 1);
@@ -341,16 +341,16 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
                 args_sequence += i + 1 < decl->getNumParams() ? ", " : "";
             }
 
-            out["InOutVars"] = json::array();
-            for (size_t i = 0; i < decl->getNumParams(); ++i) {
-                auto p = decl->getParamDecl(i);
-                if (p->getType()->isPointerType()) {
-                    auto in_out_var = json::object();
-                    in_out_var["IsTexture"] = false;
-                    in_out_var["Name"] = p->getNameAsString();
-                    out["InOutVars"].push_back(in_out_var);
-                }
-            }
+            // out["InOutVars"] = json::array();
+            // for (size_t i = 0; i < decl->getNumParams(); ++i) {
+            //     auto p = decl->getParamDecl(i);
+            //     if (p->getType()->isPointerType()) {
+            //         auto in_out_var = json::object();
+            //         in_out_var["IsTexture"] = false;
+            //         in_out_var["Name"] = p->getNameAsString();
+            //         out["InOutVars"].push_back(in_out_var);
+            //     }
+            // }
 
             out["DeclOrig"] = name + "(" + args_decls_sequence + ")";
             out["Decl"] = name + "Cmd(VkCommandBuffer a_commandBuffer, " + args_decls_sequence + ")";
@@ -365,26 +365,41 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             out["FullImpl"]["ArgsOnCall"] = args_sequence;
             out["FullImpl"]["InputData"] = json::array();
             out["FullImpl"]["OutputData"] = json::array();
+            out["InOutVars"] = json::array();
 
             std::string in_out_args_sequence;
-            for (size_t i = 0; i < decl->getNumParams(); ++i) {
-                auto p = decl->getParamDecl(i);
-                if (p->getType()->isPointerType()) {
-                    auto size_value = get_size_annotation(p);
-                    auto var = json::object();
-                    var["IsTexture"] = false;
-                    var["Name"] = p->getNameAsString();
-                    var["DataSize"] = size_value;
-                    var["DataType"] = render_type_name(p->getType()->getPointeeType());
-                    in_out_args_sequence += p->getNameAsString() + "GPU" + ", 0, ";
-
-                    if (p->getType()->getPointeeType().hasQualifiers()) {
-                        out["FullImpl"]["InputData"].push_back(var);
-                    } else {
-                        out["FullImpl"]["OutputData"].push_back(var);
-                    }
+            for (auto i : control_function.in_out_vars) {
+                auto var = json::object();
+                var["IsTexture"] = false;
+                var["Name"] = i->getNameAsString();
+                var["DataSize"] = control_function.get_size(i);
+                var["DataType"] = render_type_name(i->getType()->getPointeeType());
+                in_out_args_sequence += i->getNameAsString() + "GPU" + ", 0, ";
+                out["InOutVars"].push_back(var);
+                if (control_function.is_input(i)) {
+                    out["FullImpl"]["InputData"].push_back(var);
+                } else {
+                    out["FullImpl"]["OutputData"].push_back(var);
                 }
             }
+            // for (size_t i = 0; i < decl->getNumParams(); ++i) {
+            //     auto p = decl->getParamDecl(i);
+            //     if (p->getType()->isPointerType()) {
+            //         auto size_value = get_size_annotation(p);
+            //         auto var = json::object();
+            //         var["IsTexture"] = false;
+            //         var["Name"] = p->getNameAsString();
+            //         var["DataSize"] = size_value;
+            //         var["DataType"] = render_type_name(p->getType()->getPointeeType());
+            //         in_out_args_sequence += p->getNameAsString() + "GPU" + ", 0, ";
+
+            //         if (p->getType()->getPointeeType().hasQualifiers()) {
+            //             out["FullImpl"]["InputData"].push_back(var);
+            //         } else {
+            //             out["FullImpl"]["OutputData"].push_back(var);
+            //         }
+            //     }
+            // }
             out["FullImpl"]["ArgsOnSetInOut"] = in_out_args_sequence + " 0";
             out["FullImpl"]["HasImages"] = false;
 

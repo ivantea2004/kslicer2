@@ -7,6 +7,76 @@
 
 namespace kslicer {
 
+    std::string get_size_annotation(const ParmVarDecl* p) {
+        std::string size_value;
+        for (const AnnotateAttr* attr : p->specific_attrs<AnnotateAttr>()) {
+            if (attr->getAnnotation() == StringRef{"kslicer::size"}) {
+                KSLICER_ASSERT(attr->args_size() == 1);
+                const StringLiteral* value = dyn_cast<StringLiteral>(*attr->args_begin());
+                KSLICER_ASSERT(value);
+                std::string text = string_from_source_range(value->getSourceRange());
+                return text.substr(1, text.length() - 2);
+            }
+        }
+
+        diagnostic(Error("missing size annotation"), p->getLocation());
+        return "MISSING";
+    }
+
+    ControlFunctionInfo::ControlFunctionInfo(const Context& ctx, const CXXMethodDecl* decl) : decl(decl) {
+
+        for (size_t i = 0; i < decl->getNumParams(); ++i) {
+            auto p = decl->getParamDecl(i);
+            if (p->getType()->isPointerType()) {
+                in_out_vars.push_back(p);
+            }
+        }
+
+        for (auto stmt : traverse_statement(decl->getBody())) {
+            if (auto method = match_this_method_call(stmt); method && ctx.get_kernel(method)) {
+                KernelCallInfo call_info{dyn_cast<CXXMemberCallExpr>(stmt)};
+                auto expr = call_info.expr;
+                const KernelFunctionInfo* kernel_function = ctx.get_kernel(method);
+                KSLICER_ASSERT(kernel_function->loops.size() == 1);
+                const NDKernelInfo& kernel = kernel_function->loops[0];
+
+                for (size_t i = 0; i < expr->getNumArgs(); ++i) {
+                    auto arg = expr->getArg(i)->IgnoreParenImpCasts();
+                    bool arg_is_used = contains(kernel.used_buffer_args, kernel_function->decl->getParamDecl(i));
+                    if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
+                        if (method->getNameAsString() == "data") {
+                            if (arg_is_used) {
+                                call_info.bindings.push_back({BindingKind::FIELD, buffer});
+                            }
+                        } else {
+                            diagnostic(Error("expected .data()"), arg->getExprLoc());
+                        }
+                    } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
+                        if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
+                            if (p->getType()->isPointerType()) {
+                                if (arg_is_used) {
+                                    call_info.bindings.push_back({BindingKind::IN_OUT, p});
+                                }
+                            }
+                        }
+                    }
+                }
+
+                for (auto i : kernel.used_buffer_fields) {
+                    call_info.bindings.push_back({BindingKind::FIELD, i});
+                }
+
+                kernel_calls.push_back(call_info);
+            }
+        }
+    }
+
+    bool ControlFunctionInfo::is_input(const ParmVarDecl* var) {
+        return var->getType()->getPointeeType().hasQualifiers();
+    }
+
+    std::string ControlFunctionInfo::get_size(const ParmVarDecl* var) { return get_size_annotation(var); }
+
     const KernelFunctionInfo* Context::get_kernel(const CXXMethodDecl* decl) const {
         if (auto def = decl->getDefinition()) {
             for (const KernelFunctionInfo& kernel : kernels)
@@ -95,48 +165,7 @@ namespace kslicer {
         decl = dyn_cast<CXXMethodDecl>(decl->getDefinition());
         if (get_control_function(decl))
             return;
-        ControlFunctionInfo info{decl};
-
-        for (auto stmt : traverse_statement(decl->getBody())) {
-            if (auto method = match_this_method_call(stmt); method && get_kernel(method)) {
-                KernelCallInfo call_info{dyn_cast<CXXMemberCallExpr>(stmt)};
-                auto expr = call_info.expr;
-                const KernelFunctionInfo* kernel_function = get_kernel(method);
-                KSLICER_ASSERT(kernel_function->loops.size() == 1);
-                const NDKernelInfo& kernel = kernel_function->loops[0];
-
-                for (size_t i = 0; i < expr->getNumArgs(); ++i) {
-                    auto arg = expr->getArg(i)->IgnoreParenImpCasts();
-                    bool arg_is_used = contains(kernel.used_buffer_args, kernel_function->decl->getParamDecl(i));
-                    if (auto [buffer, method] = match_this_vector_member_method_call(arg); buffer && method) {
-                        if (method->getNameAsString() == "data") {
-                            if (arg_is_used) {
-                                call_info.bindings.push_back({BindingKind::FIELD, buffer});
-                            }
-                        } else {
-                            diagnostic(Error("expected .data()"), arg->getExprLoc());
-                        }
-                    } else if (auto ref = dyn_cast<DeclRefExpr>(arg)) {
-                        if (auto p = dyn_cast<ParmVarDecl>(ref->getDecl())) {
-                            if (p->getType()->isPointerType()) {
-                                if (arg_is_used) {
-                                    call_info.bindings.push_back({BindingKind::IN_OUT, p});
-                                }
-                            }
-                        }
-                    }
-                }
-
-                for (auto i : kernel.used_buffer_fields) {
-                    call_info.bindings.push_back({BindingKind::FIELD, i});
-                }
-
-                info.kernel_calls.push_back(call_info);
-                // info.kernel_calls.push_back({dyn_cast<CXXMemberCallExpr>(stmt)});
-            }
-        }
-
-        control_functions.push_back(info);
+        control_functions.push_back({*this, decl});
     }
 
 } // namespace kslicer
