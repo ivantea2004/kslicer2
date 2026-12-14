@@ -76,10 +76,12 @@ namespace kslicer {
     void CommonKernelInfo::use_field(const FieldDecl* field) {
         if (is_vector_specialization(field->getType())) {
             if (!contains(used_buffer_fields, field)) {
+                use_type(get_vector_specialization_type(field->getType()));
                 used_buffer_fields.push_back(field);
             }
         } else {
             if (!contains(used_regular_fields, field)) {
+                use_type(field->getType());
                 used_regular_fields.push_back(field);
             }
         }

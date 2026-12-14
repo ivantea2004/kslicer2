@@ -181,13 +181,15 @@ namespace kslicer {
         } else if (auto expr = dyn_cast<CStyleCastExpr>(expr_)) {
             render_text("(");
             render_type(expr->getType());
-            render_text(")");
+            render_text(")(");
             render_expression(expr->getSubExpr());
+            render_text(")");
         } else if (auto expr = dyn_cast<CXXFunctionalCastExpr>(expr_)) {
             render_text("(");
             render_type(expr->getType());
-            render_text(")");
+            render_text(")(");
             render_expression(expr->getSubExpr());
+            render_text(")");
         } else if (auto expr = dyn_cast<CXXConstructExpr>(expr_)) {
             if (expr->getNumArgs() == 0) {
                 std::string s = render_type_name(expr->getType());
@@ -310,7 +312,7 @@ namespace kslicer {
         } else if (auto expr = dyn_cast<CallExpr>(expr_)) {
             auto func = dyn_cast<FunctionDecl>(expr->getCalleeDecl());
             KSLICER_ASSERT(func);
-            if (func->getNameAsString() == "__builtin_popcount") {
+            if (func->getNameAsString() == "__builtin_popcount" || func->getNameAsString() == "__popcnt") {
                 render_text("countbits");
             } else {
                 render_text(func->getNameAsString());

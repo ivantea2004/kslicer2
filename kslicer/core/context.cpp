@@ -142,6 +142,9 @@ namespace kslicer {
             KSLICER_ASSERT(i.loops.size() == 1);
             for (auto j : i.loops[0].used_regular_fields) {
                 if (!contains(all_used_regular_fields, j)) {
+                    for (auto& k : kernels) {
+                        k.loops[0].use_type(j->getType());
+                    }
                     all_used_regular_fields.push_back(j);
                 }
             }
@@ -151,6 +154,9 @@ namespace kslicer {
                 }
             }
         }
+
+        std::sort(all_used_regular_fields.begin(), all_used_regular_fields.end(),
+                  [](auto a, auto b) { return get_type_alignment(a->getType()) > get_type_alignment(b->getType()); });
     }
 
     void Context::add_kernel(const CXXMethodDecl* decl) {

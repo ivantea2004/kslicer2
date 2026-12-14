@@ -18,7 +18,8 @@ namespace kslicer {
     using namespace nlohmann;
     using llvm::outs;
 
-    std::string codegen_shader_source(const KernelFunctionInfo& kernel_function, const NDKernelInfo& info) {
+    std::string codegen_shader_source(const Context& ctx, const KernelFunctionInfo& kernel_function,
+                                      const NDKernelInfo& info) {
 
         struct VarDeclInfo {
 
@@ -50,7 +51,7 @@ namespace kslicer {
 
         codegen.buffer += "struct UBO\n{\n";
 
-        for (auto i : info.used_regular_fields) {
+        for (auto i : ctx.all_used_regular_fields) {
             codegen.buffer += "    ";
             codegen.render_type(i->getType());
             codegen.buffer += " ";
@@ -58,7 +59,7 @@ namespace kslicer {
             codegen.buffer += ";\n";
         }
 
-        for (auto i : info.used_buffer_fields) {
+        for (auto i : ctx.all_used_buffer_fields) {
             codegen.buffer += "    uint " + i->getNameAsString() + "_size;\n";
             codegen.buffer += "    uint " + i->getNameAsString() + "_capacity;\n";
         }
@@ -66,12 +67,12 @@ namespace kslicer {
         codegen.buffer += "    uint dummy_last;\n";
         codegen.buffer += "};\n";
 
-        for (auto binding : info.used_buffer_fields) {
+        for (auto binding : info.used_buffer_args) {
             QualType t = binding->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
             codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
         }
-        for (auto binding : info.used_buffer_args) {
+        for (auto binding : info.used_buffer_fields) {
             QualType t = binding->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
             codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
@@ -184,7 +185,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         return out;
     }
 
-    bool codegen(std::filesystem::path kslicer_directory, const Config& config, const Context& info) {
+    bool codegen(std::filesystem::path kslicer_directory, const Config& config, const Context& ctx) {
 
         auto class_directory = config.sources[0].parent_path();
 
@@ -249,7 +250,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             kernel["IsRTV"] = false;
 
             {
-                auto shader_source = codegen_shader_source(kernel_function, info);
+                auto shader_source = codegen_shader_source(ctx, kernel_function, info);
 
                 std::filesystem::create_directories(config.shaders_directory);
                 (void)write_entire_text_file(config.shaders_directory / (info.full_name + ".slang"), shader_source);
@@ -260,7 +261,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             data["Kernels"].push_back(kernel);
         };
 
-        for (const KernelFunctionInfo& i : info.kernels) {
+        for (const KernelFunctionInfo& i : ctx.kernels) {
             KSLICER_ASSERT(i.loops.size() == 1);
             add_kernel(i, i.loops[0]);
         }
@@ -277,7 +278,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
         // size_t ds_id = 0;
         data["MainFunctions"] = json::array();
-        for (auto control_function : info.control_functions) {
+        for (auto control_function : ctx.control_functions) {
             auto decl = control_function.decl;
             std::string name = decl->getNameAsString();
             auto out = json::object();
@@ -322,7 +323,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             out["DescriptorSets"] = json::array();
 
             for (size_t i = control_function.kernel_calls_begin; i < control_function.kernel_calls_end; ++i) {
-                const KernelCallInfo& call = info.kernel_calls[i];
+                const KernelCallInfo& call = ctx.kernel_calls[i];
                 auto& kernel = find_kernel_with_name(call.kernel_name);
 
                 auto ds = json::object();
@@ -378,7 +379,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
         data["UBO"] = json::object();
         data["UBO"]["UBOStructFields"] = json::array();
-        for (auto i : info.all_used_regular_fields) {
+        for (auto i : ctx.all_used_regular_fields) {
             auto field = json::object();
             field["Name"] = i->getNameAsString();
             field["Type"] = render_type_name(i->getType());
@@ -388,7 +389,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             field["IsDummy"] = false;
             data["UBO"]["UBOStructFields"].push_back(field);
         }
-        for (auto i : info.all_used_buffer_fields) {
+        for (auto i : ctx.all_used_buffer_fields) {
             auto field = json::object();
             field["Name"] = i->getNameAsString() + "_size";
             field["Type"] = "uint";
@@ -402,7 +403,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         }
 
         data["ClassVars"] = json::array();
-        for (auto i : info.all_used_regular_fields) {
+        for (auto i : ctx.all_used_regular_fields) {
             auto var = json::object();
             var["IsArray"] = i->getType()->isArrayType();
             var["HasPrefix"] = false;
@@ -416,7 +417,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         /* -------------------------------------------------------------------------- */
 
         data["ClassVectorVars"] = json::array();
-        for (auto i : info.all_used_buffer_fields) {
+        for (auto i : ctx.all_used_buffer_fields) {
             auto buffer = json::object();
             buffer["Name"] = i->getNameAsString();
             buffer["IsVFHBuffer"] = false;
@@ -431,7 +432,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         }
 
         data["VectorMembers"] = json::array();
-        for (auto i : info.all_used_buffer_fields) {
+        for (auto i : ctx.all_used_buffer_fields) {
             auto buffer = json::object();
             buffer["Name"] = i->getNameAsString();
             buffer["IsVFHBuffer"] = false;
