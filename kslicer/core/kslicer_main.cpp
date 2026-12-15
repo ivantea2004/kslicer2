@@ -33,6 +33,16 @@ namespace kslicer {
             auto decl = find_global_declaration(config.class_name);
             Context class_info(dyn_cast<CXXRecordDecl>(decl));
             class_info.dump();
+
+            size_t warnings_count = get_warnings_count();
+            size_t errors_count = get_errors_count();
+
+            if (warnings_count > 0) {
+                llvm::errs() << warnings_count << " warning" << (warnings_count > 1 ? "s" : "") << " generated.\n";
+            }
+            if (errors_count > 0) {
+                llvm::errs() << errors_count << " error" << (errors_count > 1 ? "s" : "") << " generated.\n";
+            }
         };
 
         return run_compiler(compiler_args, run_compiler_handler) || has_error_occured();

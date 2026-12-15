@@ -10,6 +10,16 @@
 namespace kslicer {
     using namespace clang;
 
+    size_t get_warnings_count() {
+        return get_standalone_diagnostics_engine().getNumWarnings() +
+               get_compiler_instance().getDiagnostics().getNumWarnings();
+    }
+
+    size_t get_errors_count() {
+        return get_standalone_diagnostics_engine().getNumErrors() +
+               get_compiler_instance().getDiagnostics().getNumErrors();
+    }
+
     bool has_error_occured() {
         if (has_compiler_instance()) {
             if (get_compiler_instance().getDiagnostics().hasErrorOccurred()) {
