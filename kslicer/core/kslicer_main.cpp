@@ -6,7 +6,7 @@
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/compiler_instance.hpp"
 #include "kslicer/utils/diagnostics.hpp"
-#include "kslicer/utils/run_compiler.hpp"
+#include "kslicer/utils/compiler.hpp"
 
 namespace kslicer {
 
