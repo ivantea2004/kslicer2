@@ -6,19 +6,13 @@
 
 namespace kslicer {
 
-    struct RunCompilerErrorException {};
-
     class ASTConsumer : public clang::ASTConsumer {
     public:
         ASTConsumer(RunCompilerHandler handler, clang::CompilerInstance& compiler_instance)
             : handler_(handler), compiler_instance_(compiler_instance) {}
         void HandleTranslationUnit(clang::ASTContext&) override {
-            if (compiler_instance_.getDiagnostics().hasErrorOccurred()) {
-                throw RunCompilerErrorException{};
-            }
-            handler_(compiler_instance_);
-            if (compiler_instance_.getDiagnostics().hasErrorOccurred()) {
-                throw RunCompilerErrorException{};
+            if (!compiler_instance_.getDiagnostics().hasErrorOccurred()) {
+                handler_(compiler_instance_);
             }
         }
 
@@ -62,11 +56,8 @@ namespace kslicer {
         clang::tooling::FixedCompilationDatabase db(".", args);
         clang::tooling::ClangTool tool(db, {compiler_args.source.u8string()});
         FrontendActionFactory action_factory(handler);
-        try {
-            return tool.run(&action_factory);
-        } catch (const RunCompilerErrorException&) {
-            return 1;
-        }
+
+        return tool.run(&action_factory);
     }
 
 } // namespace kslicer
