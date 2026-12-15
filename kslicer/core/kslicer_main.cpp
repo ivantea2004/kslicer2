@@ -4,9 +4,8 @@
 #include "kslicer/core/config.hpp"
 #include "kslicer/core/context.hpp"
 #include "kslicer/utils.hpp"
-#include "kslicer/utils/compiler_instance.hpp"
-#include "kslicer/utils/diagnostics.hpp"
 #include "kslicer/utils/compiler.hpp"
+#include "kslicer/utils/diagnostics.hpp"
 
 namespace kslicer {
 
@@ -30,17 +29,13 @@ namespace kslicer {
         compiler_args.include_directories = config.include_directories;
         compiler_args.include_directories.push_back(command_line.kslicer_directory / "TINYSTL");
 
-        return run_compiler(compiler_args,
-                            [&](clang::CompilerInstance& compiler_instance) {
-                                set_compiler_instance(compiler_instance);
+        auto run_compiler_handler = [&]() {
+            auto decl = find_global_declaration(config.class_name);
+            Context class_info(dyn_cast<CXXRecordDecl>(decl));
+            class_info.dump();
+        };
 
-                                auto decl = find_global_declaration(config.class_name);
-                                Context class_info(dyn_cast<CXXRecordDecl>(decl));
-                                class_info.dump();
-                                codegen(command_line.kslicer_directory, config, class_info);
-                            }) ||
-               has_error_occured();
-        ;
+        return run_compiler(compiler_args, run_compiler_handler) || has_error_occured();
     }
 
 } // namespace kslicer

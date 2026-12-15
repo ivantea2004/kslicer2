@@ -3,7 +3,7 @@
 #include "kslicer/core/context.hpp"
 #include "kslicer/utils.hpp"
 #include "kslicer/utils/assert.hpp"
-#include "kslicer/utils/compiler_instance.hpp"
+#include "kslicer/utils/compiler.hpp"
 #include "kslicer/utils/diagnostics.hpp"
 #include "kslicer/utils/io.hpp"
 #include "kslicer/utils/match.hpp"

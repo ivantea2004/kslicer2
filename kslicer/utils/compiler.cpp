@@ -1,10 +1,22 @@
 #include "kslicer/utils/compiler.hpp"
+#include "kslicer/utils/assert.hpp"
 #include <clang/AST/ASTConsumer.h>
 #include <clang/Frontend/FrontendAction.h>
 #include <clang/Tooling/CompilationDatabase.h>
 #include <clang/Tooling/Tooling.h>
-
+#include <llvm/ADT/ScopeExit.h>
 namespace kslicer {
+
+    static clang::CompilerInstance* compiler_instance_;
+
+    bool has_compiler_instance() { return compiler_instance_ != nullptr; }
+
+    clang::CompilerInstance& get_compiler_instance() {
+        KSLICER_ASSERT(compiler_instance_ != nullptr);
+        return *compiler_instance_;
+    }
+
+    struct RunCompilerException {};
 
     class ASTConsumer : public clang::ASTConsumer {
     public:
@@ -12,7 +24,12 @@ namespace kslicer {
             : handler_(handler), compiler_instance_(compiler_instance) {}
         void HandleTranslationUnit(clang::ASTContext&) override {
             if (!compiler_instance_.getDiagnostics().hasErrorOccurred()) {
-                handler_(compiler_instance_);
+                kslicer::compiler_instance_ = &compiler_instance_;
+                llvm::scope_exit s([]() { kslicer::compiler_instance_ = nullptr; });
+                handler_();
+            }
+            if (compiler_instance_.getDiagnostics().hasErrorOccurred()) {
+                throw RunCompilerException{};
             }
         }
 
@@ -56,8 +73,11 @@ namespace kslicer {
         clang::tooling::FixedCompilationDatabase db(".", args);
         clang::tooling::ClangTool tool(db, {compiler_args.source.u8string()});
         FrontendActionFactory action_factory(handler);
-
-        return tool.run(&action_factory);
+        try {
+            return tool.run(&action_factory);
+        } catch (RunCompilerException) {
+            return 1;
+        }
     }
 
 } // namespace kslicer

@@ -44,7 +44,6 @@ add_executable(kslicer2
     kslicer/utils/standalone_diagnostics_engine.cpp
     kslicer/utils/diagnostics.cpp
     kslicer/utils/compiler.cpp
-    kslicer/utils/compiler_instance.cpp
     kslicer/utils/command_line_parser.cpp
     kslicer/utils/template_rendering.cpp
     kslicer/utils/recursive_statement_iterator.cpp

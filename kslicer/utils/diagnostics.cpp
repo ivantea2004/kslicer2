@@ -1,5 +1,5 @@
 #include "kslicer/utils/diagnostics.hpp"
-#include "kslicer/utils/compiler_instance.hpp"
+#include "kslicer/utils/compiler.hpp"
 #include "kslicer/utils/io.hpp"
 #include "kslicer/utils/standalone_diagnostics_engine.hpp"
 #include <clang/Basic/Diagnostic.h>
