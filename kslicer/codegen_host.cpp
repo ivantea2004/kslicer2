@@ -451,7 +451,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         data["UseServiceSort"] = false;
         data["HasAllRefs"] = false;
         data["UseRayGen"] = false;
-        data["IncludeClassDecl"] = config.class_name + config.suffix + ".h";
+        data["IncludeClassDecl"] = config.class_name + config.lowercase_suffix + ".h";
         data["SceneMembers"] = json::array();
         data["ForceProxy"] = false;
         data["IntersectionHierarhcy"] = json::object();
@@ -496,7 +496,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         data["IndirectDispatches"] = json::array();
 
         data["MultipleSourceShaders"] = true;
-        data["ShaderFolder"] = "./shaders" + config.suffix + "/";
+        data["ShaderFolder"] = "./shaders" + config.lowercase_suffix + "/";
 
         data["UsePipelineCache"] = false;
         data["UseSpecConstWgSize"] = false;
