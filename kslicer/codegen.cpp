@@ -31,13 +31,23 @@ namespace kslicer {
             // if (decl->getOriginalType()->isArrayType()) {
             // note_found(decl->getLocation(), "array arg!");
             // }
-            render_type(decl->getOriginalType());
-            render_text(" ");
-            render_text(decl->getNameAsString());
-            if (decl->getOriginalType()->isArrayType()) {
-                render_text("[");
-                render_text(std::to_string(get_type_array_size(decl->getOriginalType())));
-                render_text("]");
+
+            if (decl->getType()->isReferenceType()) {
+                KSLICER_ASSERT(!decl->getOriginalType()->isArrayType());
+                render_text("inout ");
+                render_type(decl->getType()->getPointeeType());
+                render_text(" ");
+                render_text(decl->getNameAsString());
+            } else {
+
+                render_type(decl->getOriginalType());
+                render_text(" ");
+                render_text(decl->getNameAsString());
+                if (decl->getOriginalType()->isArrayType()) {
+                    render_text("[");
+                    render_text(std::to_string(get_type_array_size(decl->getOriginalType())));
+                    render_text("]");
+                }
             }
             if (i < function->getNumParams() - 1)
                 render_text(", ");
