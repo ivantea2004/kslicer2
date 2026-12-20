@@ -53,6 +53,10 @@ namespace kslicer {
         std::vector<const FieldDecl*> all_used_regular_fields;
         std::vector<const FieldDecl*> all_used_buffer_fields;
 
+        bool has_name_method = false;
+        bool has_update_members_plain_data_method = false;
+        bool has_update_members_vector_data_method = false;
+
     private:
         void add_kernel(const CXXMethodDecl* decl);
         void add_control_function(const CXXMethodDecl* decl);

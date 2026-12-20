@@ -118,6 +118,15 @@ namespace kslicer {
 
     Context::Context(const CXXRecordDecl* decl) {
         for (auto i : decl->methods()) {
+            if (i->getNameAsString() == "Name") {
+                has_name_method = true;
+            }
+            if (i->getNameAsString() == "UpdateMembersPlainData") {
+                has_update_members_plain_data_method = true;
+            }
+            if (i->getNameAsString() == "UpdateMembersVectorData") {
+                has_update_members_vector_data_method = true;
+            }
             if (i->getNameAsString().substr(0, 6) == "kernel") {
                 add_kernel(i);
             }

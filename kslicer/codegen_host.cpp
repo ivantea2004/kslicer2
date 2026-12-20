@@ -542,14 +542,15 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         data["ClassDecls"] = json::array();
 
         data["SettersDecl"] = json::array();
-        data["HasNameFunc"] = true;
+        data["HasNameFunc"] = ctx.has_name_method;
         data["SetterFuncs"] = json::array();
         data["UpdateVectorFun"] = json::array();
         data["HasPrefixData"] = false;
         data["HasCommitDeviceFunc"] = true;
+        data["HasCommitAppendedFunc"] = false;
         data["HasGetTimeFunc"] = true;
-        data["UpdateMembersPlainData"] = true;
-        data["UpdateMembersVectorData"] = true;
+        data["UpdateMembersPlainData"] = ctx.has_update_members_plain_data_method;
+        data["UpdateMembersVectorData"] = ctx.has_update_members_vector_data_method;
         data["UpdateMembersTextureData"] = false;
         data["HasGetResDirFunc"] = false;
         data["ShaderFolderPrefix"] = config.shaders_directory_prefix;
