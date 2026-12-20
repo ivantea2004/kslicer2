@@ -265,7 +265,12 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             KSLICER_ASSERT(i.loops.size() == 1);
             add_kernel(i, i.loops[0]);
         }
-        (void)write_entire_text_file(config.shaders_directory / "build_slang.bat", build_cmds);
+#ifdef _WIN32
+        std::string script_file_name = "build_slang.bat";
+#else
+        std::string script_file_name = "build_slang.sh";
+#endif
+        (void)write_entire_text_file(config.shaders_directory / script_file_name, build_cmds);
 
         /* -------------------------------------------------------------------------- */
         /*                              Control functions                             */
