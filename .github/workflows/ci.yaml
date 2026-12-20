@@ -41,3 +41,30 @@ jobs:
 
       - name: Build
         run: cmake --build build --config Release --parallel
+
+      - name: Install Vulkan
+        uses: jakoch/install-vulkan-sdk-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          vulkan_version: 1.4.304.1
+          optional_components: com.lunarg.vulkan.vma
+          install_runtime: true
+          cache: true
+          stripdown: true
+          install_swiftshader: true
+          install_lavapipe: true
+
+      - name: Tests
+        if: runner.os != 'Windows'
+        run: |
+          git clone https://github.com/Ray-Tracing-Systems/kernel_slicer.git --recursive
+          cd kernel_slicer
+          python3 ktest.py -b slang -s tests --only 9,58 -j 4 --stage run --kslicer ../build/kslicer2
+
+      - name: Tests
+        if: runner.os == 'Windows'
+        run: |
+          git clone https://github.com/Ray-Tracing-Systems/kernel_slicer.git --recursive
+          cd kernel_slicer
+          python ktest.py -b slang -s tests --only 9,58 -j 4 --stage run --kslicer ../build/Release/kslicer2.exe
