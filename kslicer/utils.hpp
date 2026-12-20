@@ -22,7 +22,7 @@ namespace kslicer {
         return false;
     }
 
-    std::string string_from_source_range(SourceRange range);
+    std::string get_expression_spelling(const Expr* expr);
     const NamedDecl* find_global_declaration(std::string name);
 
     // https://stackoverflow.com/questions/874134/find-out-if-string-ends-with-another-string-in-c

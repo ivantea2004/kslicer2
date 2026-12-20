@@ -274,11 +274,11 @@ namespace kslicer {
             render_text(" : ");
             render_expression(expr->getFalseExpr());
         } else if (auto expr = dyn_cast<IntegerLiteral>(expr_)) {
-            render_text(string_from_source_range(expr->getSourceRange()));
+            render_text(get_expression_spelling(expr));
         } else if (auto expr = dyn_cast<FloatingLiteral>(expr_)) {
-            render_text(string_from_source_range(expr->getSourceRange()));
+            render_text(get_expression_spelling(expr));
         } else if (auto expr = dyn_cast<CXXBoolLiteralExpr>(expr_)) {
-            render_text(string_from_source_range(expr->getSourceRange()));
+            render_text(get_expression_spelling(expr));
         } else if (auto expr = dyn_cast<DeclRefExpr>(expr_)) {
             auto decl = expr->getDecl();
             render_text(decl->getNameAsString());

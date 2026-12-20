@@ -7,13 +7,12 @@
 namespace kslicer {
     using namespace clang;
 
-    std::string string_from_source_range(SourceRange range) {
-        // https://stackoverflow.com/questions/11083066/getting-the-source-behind-clangs-ast
-        const SourceManager& source_manager = get_compiler_instance().getSourceManager();
-        SourceLocation true_end(Lexer::getLocForEndOfToken(range.getEnd(), 0, source_manager, {}));
-        return std::string(source_manager.getCharacterData(range.getBegin()),
-                           source_manager.getCharacterData(true_end) -
-                               source_manager.getCharacterData(range.getBegin()));
+    std::string get_expression_spelling(const Expr* expr) {
+        auto& source_manager = get_compiler_instance().getSourceManager();
+        SourceLocation location = source_manager.getSpellingLoc(expr->getBeginLoc());
+        Token token;
+        KSLICER_ASSERT(!Lexer::getRawToken(location, token, source_manager, {}, true));
+        return Lexer::getSpelling(token, source_manager, {});
     }
 
     const NamedDecl* find_global_declaration(std::string name) {

@@ -15,7 +15,7 @@ namespace kslicer {
                 KSLICER_ASSERT(attr->args_size() == 1);
                 const StringLiteral* value = dyn_cast<StringLiteral>(*attr->args_begin());
                 KSLICER_ASSERT(value);
-                std::string text = string_from_source_range(value->getSourceRange());
+                std::string text = get_expression_spelling(value);
                 return text.substr(1, text.length() - 2);
             }
         }
