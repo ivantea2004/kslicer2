@@ -6,12 +6,12 @@
 namespace kslicer {
 
     bool Config::from_file(std::filesystem::path config_path) {
+        using namespace nlohmann;
 
         if (auto scope = read_entire_text_file(config_path)) {
             try {
-                nlohmann::json config = nlohmann::json::parse(scope.data(), nullptr, true, /* ignore_comments */ true);
 
-                auto validate_known_keys = [&](const nlohmann::json& j, std::initializer_list<const char*> known_keys) {
+                auto validate_known_keys = [&](const json& j, std::initializer_list<const char*> known_keys) {
                     for (auto i = j.begin(); i != j.end(); ++i) {
                         bool ok = false;
                         for (auto key : known_keys) {
@@ -27,35 +27,47 @@ namespace kslicer {
                     }
                 };
 
+                static auto at_if_contains = [](const json& object, std::string key,
+                                                const json& default_value) -> const json& {
+                    return object.contains(key) ? object.at(key) : default_value;
+                };
+
+                const json config = nlohmann::json::parse(scope.data(), nullptr, true, /* ignore_comments */ true);
+                const json options = config.at("options");
+
                 validate_known_keys(
                     config, {"mainClass", "baseDirectory", "source", "includeProcess", "includeIgnore", "options"});
 
-                validate_known_keys(config.at("options"), {"-shaderCC", "-shaderFolderPrefix", "-suffix"});
+                validate_known_keys(options, {"-shaderCC", "-shaderFolderPrefix", "-suffix"});
 
                 class_name = config.at("mainClass");
-                suffix = config.at("options").at("-suffix");
-                shaders_directory_prefix = config.at("options").at("-shaderFolderPrefix");
-                shader_compiler = config.at("options").at("-shaderCC");
+                suffix = at_if_contains(options, "-suffix", "_Generated");
+                lowercase_suffix = suffix;
+                for (char& c : lowercase_suffix) {
+                    c = std::tolower(c);
+                }
+
+                shaders_directory_prefix = at_if_contains(options, "-shaderFolderPrefix", "");
+                shader_compiler = at_if_contains(options, "-shaderCC", "slang");
 
                 std::filesystem::path config_directory = config_path.parent_path();
-                std::filesystem::path base_directory = config_directory / config.at("baseDirectory");
-
+                std::filesystem::path base_directory = config_directory / at_if_contains(config, "baseDirectory", ".");
                 std::vector<std::filesystem::path> source = config.at("source");
                 std::vector<std::filesystem::path> include_process = config.at("includeProcess");
                 std::vector<std::filesystem::path> include_ignore = config.at("includeIgnore");
 
                 for (auto i : source) {
-                    sources.push_back(base_directory / i);
+                    sources.push_back((base_directory / i).lexically_normal());
                 }
                 for (auto i : include_process) {
-                    include_directories.push_back(base_directory / i);
+                    include_directories.push_back((base_directory / i).lexically_normal());
                 }
                 for (auto i : include_ignore) {
-                    include_directories.push_back(base_directory / i);
+                    include_directories.push_back((base_directory / i).lexically_normal());
                 }
 
                 shaders_directory =
-                    (base_directory / (shaders_directory_prefix + "shaders" + suffix)).lexically_normal();
+                    (base_directory / (shaders_directory_prefix + "shaders" + lowercase_suffix)).lexically_normal();
 
                 return true;
             } catch (const nlohmann::json::exception& e) {
@@ -89,6 +101,7 @@ namespace kslicer {
 
         llvm::outs() << "class_name: " << class_name << "\n";
         llvm::outs() << "suffix: " << suffix << "\n";
+        llvm::outs() << "lowercase_suffix: " << lowercase_suffix << "\n";
         llvm::outs() << "shaders_directory_prefix: " << shaders_directory_prefix << "\n";
         llvm::outs() << "shader_compiler: " << shader_compiler << "\n";
         for (size_t i = 0; i < sources.size(); ++i) {

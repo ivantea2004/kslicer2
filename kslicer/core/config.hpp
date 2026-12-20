@@ -9,6 +9,7 @@ namespace kslicer {
 
         std::string class_name;
         std::string suffix;
+        std::string lowercase_suffix;
         std::string shaders_directory_prefix;
         std::string shader_compiler;
         std::vector<std::filesystem::path> sources;

@@ -572,7 +572,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         data["GlobalUseScalarLayout"] = false;
 
         std::filesystem::path templates_directory = kslicer_directory / "templates";
-        std::string file_name = config.class_name + config.suffix;
+        std::string file_name = config.class_name + config.lowercase_suffix;
 
         if (!render_template(data, templates_directory / "vk_class.h", class_directory / (file_name + ".h")))
             return false;
