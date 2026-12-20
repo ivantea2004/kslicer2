@@ -34,6 +34,8 @@ namespace kslicer {
             Context class_info(dyn_cast<CXXRecordDecl>(decl));
             class_info.dump();
 
+            (void)codegen(command_line.kslicer_directory, config, class_info);
+
             size_t warnings_count = get_warnings_count();
             size_t errors_count = get_errors_count();
 
