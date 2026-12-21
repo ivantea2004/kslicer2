@@ -28,12 +28,14 @@ namespace kslicer {
             print_diagnostics_summary();
             return 1;
         }
+        command_line.dump();
 
         Config config(command_line);
         if (has_error_occured()) {
             print_diagnostics_summary();
             return 1;
         }
+        config.dump();
 
         CompilerArgs compiler_args;
         compiler_args.source = config.sources[0];

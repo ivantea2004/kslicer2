@@ -1,4 +1,5 @@
 #pragma once
+#include "kslicer/utils/dump_variables.hpp"
 #include <filesystem>
 #include <vector>
 
@@ -8,7 +9,10 @@ namespace kslicer {
 
     struct Config {
         Config(const CommandLine& command_line);
-        void dump() const;
+        void dump() const {
+            KSLICER_DUMP_VARIABLES(class_name, suffix, lowercase_suffix, shaders_directory_prefix, shader_compiler,
+                                   sources, include_directories, shaders_directory);
+        }
 
         std::string class_name;
         std::string suffix;

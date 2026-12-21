@@ -93,20 +93,4 @@ namespace kslicer {
         }
     }
 
-    void Config::dump() const {
-
-        llvm::outs() << "class_name: " << class_name << "\n";
-        llvm::outs() << "suffix: " << suffix << "\n";
-        llvm::outs() << "lowercase_suffix: " << lowercase_suffix << "\n";
-        llvm::outs() << "shaders_directory_prefix: " << shaders_directory_prefix << "\n";
-        llvm::outs() << "shader_compiler: " << shader_compiler << "\n";
-        for (size_t i = 0; i < sources.size(); ++i) {
-            llvm::outs() << "sources[" << i << "]: " << sources[i] << "\n";
-        }
-        for (size_t i = 0; i < include_directories.size(); ++i) {
-            llvm::outs() << "include_directories[" << i << "]: " << include_directories[i] << "\n";
-        }
-        llvm::outs() << "shaders_directory: " << shaders_directory << "\n";
-    }
-
 } // namespace kslicer
