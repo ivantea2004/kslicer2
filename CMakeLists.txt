@@ -51,7 +51,6 @@ add_executable(kslicer2
 
     kslicer/core/main.cpp
     kslicer/core/kslicer_main.cpp
-    kslicer/core/command_line.cpp
     kslicer/core/config.cpp
     kslicer/core/context.cpp
     kslicer/core/common_kernel_info.cpp

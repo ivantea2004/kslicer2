@@ -51,6 +51,8 @@ namespace kslicer {
             destination = value.u8string();
         }
 
+        static void store(bool& destination, const std::filesystem::path& value) { destination = value != "0"; }
+
         struct Option {
             std::string name;
             void (*store)(void*, const std::filesystem::path&) = nullptr;
