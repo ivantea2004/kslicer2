@@ -6,7 +6,7 @@
 namespace kslicer {
 
     struct CommandLine {
-        bool from_args(const std::vector<std::filesystem::path>& args);
+        CommandLine(const std::vector<std::filesystem::path>& args);
         void dump() const;
 
         std::filesystem::path kslicer_directory;    // -selfdir

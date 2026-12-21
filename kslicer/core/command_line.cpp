@@ -4,13 +4,13 @@
 
 namespace kslicer {
 
-    bool CommandLine::from_args(const std::vector<std::filesystem::path>& args) {
+    CommandLine::CommandLine(const std::vector<std::filesystem::path>& args) {
         CommandLineParser parser;
         parser.add_option("-selfdir", kslicer_directory);
         parser.add_option("-config", config_path);
         parser.add_flag("--verbose", verbose);
         parser.add_option("-shaderCC", shader_compiler);
-        return parser.parse(args);
+        parser.parse(args);
     }
 
     void CommandLine::dump() const {

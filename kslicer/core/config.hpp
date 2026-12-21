@@ -3,8 +3,11 @@
 #include <vector>
 
 namespace kslicer {
+
+    struct CommandLine;
+
     struct Config {
-        bool from_file(std::filesystem::path config_path);
+        Config(const CommandLine& command_line);
         void dump() const;
 
         std::string class_name;

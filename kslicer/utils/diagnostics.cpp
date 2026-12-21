@@ -12,12 +12,12 @@ namespace kslicer {
 
     size_t get_warnings_count() {
         return get_standalone_diagnostics_engine().getNumWarnings() +
-               get_compiler_instance().getDiagnostics().getNumWarnings();
+               (has_compiler_instance() ? get_compiler_instance().getDiagnostics().getNumWarnings() : 0);
     }
 
     size_t get_errors_count() {
         return get_standalone_diagnostics_engine().getNumErrors() +
-               get_compiler_instance().getDiagnostics().getNumErrors();
+               (has_compiler_instance() ? get_compiler_instance().getDiagnostics().getNumErrors() : 0);
     }
 
     bool has_error_occured() {

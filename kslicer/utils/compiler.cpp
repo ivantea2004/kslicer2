@@ -23,11 +23,11 @@ namespace kslicer {
         ASTConsumer(RunCompilerHandler handler, clang::CompilerInstance& compiler_instance)
             : handler_(handler), compiler_instance_(compiler_instance) {}
         void HandleTranslationUnit(clang::ASTContext&) override {
-            if (!compiler_instance_.getDiagnostics().hasErrorOccurred()) {
-                kslicer::compiler_instance_ = &compiler_instance_;
-                llvm::scope_exit s([]() { kslicer::compiler_instance_ = nullptr; });
-                handler_();
-            }
+            KSLICER_ASSERT(kslicer::compiler_instance_ == nullptr);
+            kslicer::compiler_instance_ = &compiler_instance_;
+            llvm::scope_exit s([]() { kslicer::compiler_instance_ = nullptr; });
+            handler_();
+
             if (compiler_instance_.getDiagnostics().hasErrorOccurred()) {
                 throw RunCompilerException{};
             }

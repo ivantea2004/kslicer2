@@ -40,7 +40,7 @@ namespace kslicer {
             options_.push_back(o);
         }
 
-        bool parse(const std::vector<std::filesystem::path>& args) const;
+        void parse(const std::vector<std::filesystem::path>& args) const;
 
     private:
         static void store(std::filesystem::path& destination, const std::filesystem::path& value) {

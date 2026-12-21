@@ -1,14 +1,15 @@
 #include "kslicer/core/config.hpp"
+#include "kslicer/core/command_line.hpp"
 #include "kslicer/utils/diagnostics.hpp"
 #include "kslicer/utils/io.hpp"
 #define JSON_DIAGNOSTIC_POSITIONS 1
 #include <nlohmann/json.hpp>
 namespace kslicer {
 
-    bool Config::from_file(std::filesystem::path config_path) {
+    Config::Config(const CommandLine& command_line) {
         using namespace nlohmann;
 
-        if (auto scope = read_entire_text_file(config_path)) {
+        if (auto scope = read_entire_text_file(command_line.config_path)) {
             try {
 
                 auto validate_known_keys = [&](const json& j, std::initializer_list<const char*> known_keys) {
@@ -50,7 +51,7 @@ namespace kslicer {
                 shaders_directory_prefix = at_if_contains(options, "-shaderFolderPrefix", "");
                 shader_compiler = at_if_contains(options, "-shaderCC", "slang");
 
-                std::filesystem::path config_directory = config_path.parent_path();
+                std::filesystem::path config_directory = command_line.config_path.parent_path();
                 std::filesystem::path base_directory = config_directory / at_if_contains(config, "baseDirectory", ".");
                 std::vector<std::filesystem::path> source = config.at("source");
                 std::vector<std::filesystem::path> include_process = config.at("includeProcess");
@@ -69,7 +70,6 @@ namespace kslicer {
                 shaders_directory =
                     (base_directory / (shaders_directory_prefix + "shaders" + lowercase_suffix)).lexically_normal();
 
-                return true;
             } catch (const nlohmann::json::exception& e) {
 
                 std::string m = e.what();
@@ -78,7 +78,6 @@ namespace kslicer {
                 if (pos1 == std::string::npos || pos2 == std::string::npos) {
                     // Somehow exception does not have expected pattern
                     diagnostic(Error("%0"), scope, 0) << m;
-                    return false;
                 }
                 const size_t location_pos = pos1 + 9;
                 const size_t message_pos = pos2 + 2;
@@ -90,10 +89,7 @@ namespace kslicer {
                 }
 
                 diagnostic(Error("%0"), scope, location) << m.substr(message_pos);
-                return false;
             }
-        } else {
-            return false;
         }
     }
 
