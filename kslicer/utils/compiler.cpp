@@ -1,5 +1,6 @@
 #include "kslicer/utils/compiler.hpp"
 #include "kslicer/utils/assert.hpp"
+#include "kslicer/utils/compiler_args.hpp"
 #include <clang/AST/ASTConsumer.h>
 #include <clang/Frontend/FrontendAction.h>
 #include <clang/Tooling/CompilationDatabase.h>

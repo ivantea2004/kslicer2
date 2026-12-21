@@ -187,7 +187,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
 
     bool codegen(std::filesystem::path kslicer_directory, const Config& config, const Context& ctx) {
 
-        auto class_directory = config.sources[0].parent_path();
+        auto class_directory = config.compiler_args.source.parent_path();
 
         json data = json::object();
 

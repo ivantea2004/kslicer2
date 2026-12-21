@@ -51,24 +51,23 @@ namespace kslicer {
                 shaders_directory_prefix = at_if_contains(options, "-shaderFolderPrefix", "");
                 shader_compiler = at_if_contains(options, "-shaderCC", "slang");
 
-                std::filesystem::path config_directory = command_line.config_path.parent_path();
-                std::filesystem::path base_directory = config_directory / at_if_contains(config, "baseDirectory", ".");
-                std::vector<std::filesystem::path> source = config.at("source");
-                std::vector<std::filesystem::path> include_process = config.at("includeProcess");
-                std::vector<std::filesystem::path> include_ignore = config.at("includeIgnore");
-
-                for (auto i : source) {
-                    sources.push_back((base_directory / i).lexically_normal());
-                }
-                for (auto i : include_process) {
-                    include_directories.push_back((base_directory / i).lexically_normal());
-                }
-                for (auto i : include_ignore) {
-                    include_directories.push_back((base_directory / i).lexically_normal());
-                }
+                const std::filesystem::path config_directory = command_line.config_path.parent_path();
+                const std::filesystem::path base_directory =
+                    config_directory / at_if_contains(config, "baseDirectory", ".");
 
                 shaders_directory =
                     (base_directory / (shaders_directory_prefix + "shaders" + lowercase_suffix)).lexically_normal();
+
+                KSLICER_ASSERT(config.at("source").size() == 1);
+                compiler_args.source = (base_directory / config.at("source")[0]).lexically_normal();
+
+                for (auto i : config.at("includeProcess")) {
+                    compiler_args.include_directories.push_back((base_directory / i).lexically_normal());
+                }
+                for (auto i : config.at("includeIgnore")) {
+                    compiler_args.include_directories.push_back((base_directory / i).lexically_normal());
+                }
+                compiler_args.include_directories.push_back((command_line.kslicer_directory / "TINYSTL").lexically_normal());
 
             } catch (const nlohmann::json::exception& e) {
 

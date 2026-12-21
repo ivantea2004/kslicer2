@@ -37,11 +37,6 @@ namespace kslicer {
         }
         config.dump();
 
-        CompilerArgs compiler_args;
-        compiler_args.source = config.sources[0];
-        compiler_args.include_directories = config.include_directories;
-        compiler_args.include_directories.push_back(command_line.kslicer_directory / "TINYSTL");
-
         auto run_compiler_handler = [&]() {
             if (!has_error_occured()) {
                 auto decl = find_global_declaration(config.class_name);
@@ -54,7 +49,7 @@ namespace kslicer {
             print_diagnostics_summary();
         };
 
-        return run_compiler(compiler_args, run_compiler_handler) || has_error_occured();
+        return run_compiler(config.compiler_args, run_compiler_handler) || has_error_occured();
     }
 
 } // namespace kslicer
