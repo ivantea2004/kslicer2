@@ -126,24 +126,31 @@ namespace kslicer {
                     (command_line.kslicer_directory / "TINYSTL").lexically_normal());
 
             } catch (const json::exception& e) {
+                std::string text = e.what();
 
-                std::string m = e.what();
-                const size_t pos1 = m.find("] (bytes ");
-                const size_t pos2 = m.find(") ");
-                if (pos1 == std::string::npos || pos2 == std::string::npos) {
-                    // Somehow exception does not have expected pattern
-                    diagnostic(Error("%0"), scope, 0) << m;
+                const char line_str[] = "] parse error at line ";
+                const char column_str[] = ", column ";
+                const char line_and_column_end_str[] = ": ";
+                const char bytes_str[] = "] (bytes ";
+                const char bytes_end_str[] = ")";
+
+                size_t line_pos = text.find(line_str);
+                size_t column_pos = text.find(column_str);
+                size_t line_and_column_end_pos = text.find(line_and_column_end_str);
+                size_t bytes_pos = text.find(bytes_str);
+                size_t bytes_end_pos = text.find(bytes_end_str);
+
+                if (line_pos != std::string::npos && column_pos != std::string::npos &&
+                    line_and_column_end_pos != std::string::npos) {
+                    size_t line = std::strtoull(text.c_str() + line_pos + std::strlen(line_str), nullptr, 10);
+                    size_t column = std::strtoull(text.c_str() + column_pos + std::strlen(column_str), nullptr, 10);
+                    diagnostic(Error("%0"), scope, line, column)
+                        << text.c_str() + line_and_column_end_pos + std::strlen(line_and_column_end_str);
+                } else if (bytes_pos != std::string::npos && bytes_end_pos != std::string::npos) {
+                    size_t bytes = std::strtoull(text.c_str() + bytes_pos + std::strlen(bytes_str), nullptr, 10);
+                    diagnostic(Error("%0"), scope, bytes) << text.c_str() + bytes_end_pos + std::strlen(bytes_end_str);
                 } else {
-                    const size_t location_pos = pos1 + 9;
-                    const size_t message_pos = pos2 + 2;
-                    size_t location = 0;
-
-                    for (size_t i = location_pos; i < m.length() && std::isdigit(m[i]); ++i) {
-                        location *= 10;
-                        location += m[i] - '0';
-                    }
-
-                    diagnostic(Error("%0"), scope, location) << m.substr(message_pos);
+                    diagnostic(Error("%0"), scope, 0) << text;
                 }
             }
         }
