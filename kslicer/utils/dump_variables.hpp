@@ -4,19 +4,6 @@
 
 namespace kslicer {
 
-    template <typename T>
-    void dump_variable(const std::string_view& name, const T& value) {
-        llvm::outs() << name << ": " << value << "\n";
-    }
-
-    template <typename T>
-    void dump_variable(const std::string_view& name, const std::vector<T>& value) {
-        llvm::outs() << name << ".size(): " << value.size() << "\n";
-        for (size_t i = 0; i < value.size(); ++i) {
-            llvm::outs() << name << "[" << i << "]: " << value[i] << "\n";
-        }
-    }
-
     template <typename T, typename... Args>
     void dump_variables_impl(const char* names, const T& arg, const Args&... args) {
         while (std::isspace(*names)) {
@@ -32,7 +19,7 @@ namespace kslicer {
             ++names;
         }
 
-        dump_variable(std::string_view(name_begin, name_end - name_begin), arg);
+        llvm::outs() << std::string_view(name_begin, name_end - name_begin) << ": " << arg << "\n";
 
         if constexpr (sizeof...(args) > 0) {
             dump_variables_impl(names, args...);

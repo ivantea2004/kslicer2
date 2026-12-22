@@ -8,8 +8,6 @@
 #include <llvm/Support/WithColor.h>
 namespace kslicer {
 
-    llvm::raw_ostream& operator<<(llvm::raw_ostream& s, const std::filesystem::path& p) { return s << p.u8string(); }
-
     FileScope::FileScope(const clang::FileID& id, std::string data) : id_(id.getHashValue()), data_(std::move(data)) {
         get_standalone_diagnostics_engine().getClient()->BeginSourceFile({});
     }
