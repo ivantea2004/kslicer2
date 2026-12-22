@@ -409,7 +409,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             auto var = json::object();
             var["IsArray"] = i->getType()->isArrayType();
             var["HasPrefix"] = false;
-            var["IsConst"] = false;
+            var["IsConst"] = i->getType().getCanonicalType().getQualifiers().hasConst();
             var["Name"] = i->getNameAsString();
             data["ClassVars"].push_back(var);
         }
