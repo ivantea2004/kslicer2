@@ -66,6 +66,15 @@ namespace kslicer {
         std::vector<std::string> args;
         args.push_back("-std=c++17");
 
+        for (auto file : compiler_args.forced_includes) {
+            args.push_back("-include");
+            args.push_back(file.u8string());
+        }
+
+        for (auto [define, value] : compiler_args.defines) {
+            args.push_back("-D" + define + "=" + value);
+        }
+
         for (auto i : compiler_args.include_directories) {
             args.push_back("-I");
             args.push_back(i.u8string());

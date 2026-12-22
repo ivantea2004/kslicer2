@@ -13,8 +13,8 @@ namespace kslicer {
         void dump() const {
             KSLICER_DUMP_VARIABLES(class_name, composition_interface, composition_implementation, mega_kernel,
                                    shader_compiler, suffix, lowercase_suffix, shaders_directory_prefix,
-                                   shaders_directory, compiler_args.source, compiler_args.defines,
-                                   compiler_args.include_directories);
+                                   shaders_directory, compiler_args.source, compiler_args.forced_includes,
+                                   compiler_args.defines, compiler_args.include_directories);
         }
 
         std::string class_name;

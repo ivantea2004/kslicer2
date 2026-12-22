@@ -101,9 +101,20 @@ namespace kslicer {
                 shaders_directory =
                     (base_directory / (shaders_directory_prefix + "shaders" + lowercase_suffix)).lexically_normal();
 
-                KSLICER_ASSERT(config.at("source").size() == 1);
-                compiler_args.source = (base_directory / config.at("source")[0]).lexically_normal();
-                output_directory = compiler_args.source.parent_path();
+                const json sources = config.at("source");
+                if (sources.size() == 0) {
+                    diagnostic(Error("at least one source file is required"), scope, sources.start_pos());
+                } else {
+                    compiler_args.source = (base_directory / sources[0]).lexically_normal();
+                    output_directory = compiler_args.source.parent_path();
+                    for (size_t i = 1; i < sources.size(); ++i) {
+                        compiler_args.forced_includes.push_back((base_directory / sources[i]).lexically_normal());
+                    }
+                }
+                const json defines = get_required_value(std::nullopt, config, "defines", json::object());
+                for (auto i : defines.items()) {
+                    compiler_args.defines.push_back({i.key(), i.value()});
+                }
 
                 for (auto i : config.at("includeProcess")) {
                     compiler_args.include_directories.push_back((base_directory / i).lexically_normal());
@@ -114,7 +125,7 @@ namespace kslicer {
                 compiler_args.include_directories.push_back(
                     (command_line.kslicer_directory / "TINYSTL").lexically_normal());
 
-            } catch (const nlohmann::json::exception& e) {
+            } catch (const json::exception& e) {
 
                 std::string m = e.what();
                 const size_t pos1 = m.find("] (bytes ");
