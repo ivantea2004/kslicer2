@@ -51,11 +51,14 @@ namespace kslicer {
 
         codegen.buffer += "struct UBO\n{\n";
 
-        for (auto i : ctx.all_used_regular_fields) {
+        for (auto field : ctx.all_used_regular_fields) {
             codegen.buffer += "    ";
-            codegen.render_type(i->getType());
+            codegen.render_type(field->getType());
             codegen.buffer += " ";
-            codegen.buffer += i->getNameAsString();
+            codegen.buffer += field->getNameAsString();
+            if (field->getType()->isArrayType()) {
+                codegen.buffer += "[" + std::to_string(get_type_array_size(field->getType())) + "]";
+            }
             codegen.buffer += ";\n";
         }
 
