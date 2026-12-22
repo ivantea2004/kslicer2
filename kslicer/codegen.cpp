@@ -260,8 +260,9 @@ namespace kslicer {
                     render_text(" ");
                     render_expression(expr->getArg(1));
                 } else if (s == "[]") {
-                    if (auto buffer = match_this_field_access(expr->getArg(0))) {
-                        render_this_buffer_field_subscript(buffer, expr->getArg(1));
+                    if (auto field = match_this_field_access(expr->getArg(0));
+                        field && is_vector_specialization(field->getType())) {
+                        render_this_buffer_field_subscript(field, expr->getArg(1));
                     } else {
                         render_expression(expr->getArg(0));
                         render_text("[");
