@@ -37,7 +37,8 @@ namespace kslicer {
         }
     }
 
-    void CommonKernelInfo::use_type(const QualType& type) {
+    void CommonKernelInfo::use_type(const QualType& type_) {
+        QualType type = type_.getCanonicalType().getUnqualifiedType();
         if (auto r = type->getAsRecordDecl()) {
             auto n = r->getNameAsString();
             if (n[0] == 'f' && n[1] == 'l' && n[2] == 'o' && n[3] == 'a' && n[4] == 't')
@@ -65,6 +66,7 @@ namespace kslicer {
 
     void CommonKernelInfo::use_constant(const VarDecl* decl) {
         if (auto def = decl->getDefinition()) {
+            use_type(def->getType());
             if (!contains(used_constants, def)) {
                 used_constants.push_back(def);
             }

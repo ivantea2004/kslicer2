@@ -107,7 +107,7 @@ namespace kslicer {
             return "float4x4";
 
         if (type->getAsRecordDecl()) {
-            return s.substr(6);
+            return type->getAsRecordDecl()->getNameAsString();
         }
 
         // if (auto record = type->getAsRecordDecl()) {

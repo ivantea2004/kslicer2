@@ -384,7 +384,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         for (auto i : ctx.all_used_regular_fields) {
             auto field = json::object();
             field["Name"] = i->getNameAsString();
-            field["Type"] = render_type_name(i->getType());
+            field["Type"] = type->getAsRecordDecl() ? s : render_type_name(i->getType());
             field["IsArray"] = get_type_array_size(i->getType()) > 0;
             field["ArraySize"] = get_type_array_size(i->getType());
             field["IsBool"] = false;
