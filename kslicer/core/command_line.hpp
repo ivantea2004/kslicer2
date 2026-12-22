@@ -28,7 +28,7 @@ namespace kslicer {
         std::filesystem::path config_path;
         bool verbose = false;
         std::optional<std::string> shader_compiler;
-        std::optional<bool> mega_kernel;
+        std::optional<bool> mega_kernel = false;
         std::optional<std::string> composition_interface;
         std::optional<std::string> composition_implementation;
     };

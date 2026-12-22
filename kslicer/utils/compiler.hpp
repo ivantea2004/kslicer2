@@ -1,7 +1,5 @@
 #pragma once
-#include <filesystem>
 #include <functional>
-#include <vector>
 
 namespace clang {
     class CompilerInstance;
