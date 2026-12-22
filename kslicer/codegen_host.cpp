@@ -186,9 +186,6 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
     }
 
     bool codegen(std::filesystem::path kslicer_directory, const Config& config, const Context& ctx) {
-
-        auto class_directory = config.compiler_args.source.parent_path();
-
         json data = json::object();
 
         /* -------------------------------------------------------------------------- */
@@ -538,7 +535,7 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
             std::string name = s.getBufferName(loc).str();
 
             std::filesystem::path header_path = name;
-            header_path = std::filesystem::relative(header_path, class_directory);
+            header_path = std::filesystem::relative(header_path, config.output_directory);
             data["MainInclude"] = header_path;
         }
         data["GenGpuApi"] = false;
@@ -579,14 +576,16 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         std::filesystem::path templates_directory = kslicer_directory / "templates";
         std::string file_name = config.class_name + config.lowercase_suffix;
 
-        if (!render_template(data, templates_directory / "vk_class.h", class_directory / (file_name + ".h")))
+        if (!render_template(data, templates_directory / "vk_class.h", config.output_directory / (file_name + ".h")))
             return false;
-        if (!render_template(data, templates_directory / "vk_class.cpp", class_directory / (file_name + ".cpp")))
+        if (!render_template(data, templates_directory / "vk_class.cpp",
+                             config.output_directory / (file_name + ".cpp")))
             return false;
         if (!render_template(data, templates_directory / "vk_class_init.cpp",
-                             class_directory / (file_name + "_init.cpp")))
+                             config.output_directory / (file_name + "_init.cpp")))
             return false;
-        if (!render_template(data, templates_directory / "vk_class_ds.cpp", class_directory / (file_name + "_ds.cpp")))
+        if (!render_template(data, templates_directory / "vk_class_ds.cpp",
+                             config.output_directory / (file_name + "_ds.cpp")))
             return false;
         return true;
     }

@@ -26,6 +26,7 @@ namespace kslicer {
         std::string lowercase_suffix;
         std::string shaders_directory_prefix;
         std::filesystem::path shaders_directory;
+        std::filesystem::path output_directory;
         CompilerArgs compiler_args;
     };
 

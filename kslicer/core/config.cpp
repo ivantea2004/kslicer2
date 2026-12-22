@@ -103,6 +103,7 @@ namespace kslicer {
 
                 KSLICER_ASSERT(config.at("source").size() == 1);
                 compiler_args.source = (base_directory / config.at("source")[0]).lexically_normal();
+                output_directory = compiler_args.source.parent_path();
 
                 for (auto i : config.at("includeProcess")) {
                     compiler_args.include_directories.push_back((base_directory / i).lexically_normal());
