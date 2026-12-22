@@ -60,11 +60,11 @@ jobs:
         run: |
           git clone https://github.com/Ray-Tracing-Systems/kernel_slicer.git --recursive
           cd kernel_slicer
-          python3 ktest.py -b slang -s tests --only 9,58 -j 4 --stage run --kslicer ../build/kslicer2
+          python3 ktest.py -b slang -s tests --only 9,10,11,12,13,14,15,20,58 -j 4 --stage run --kslicer ../build/kslicer2
 
       - name: Tests
         if: runner.os == 'Windows'
         run: |
           git clone https://github.com/Ray-Tracing-Systems/kernel_slicer.git --recursive
           cd kernel_slicer
-          python ktest.py -b slang -s tests --only 9,58 -j 4 --stage run --kslicer ../build/Release/kslicer2.exe
+          python ktest.py -b slang -s tests --only 9,10,11,12,13,14,15,20,58 -j 4 --stage run --kslicer ../build/Release/kslicer2.exe
