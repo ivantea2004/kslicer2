@@ -73,14 +73,16 @@ namespace kslicer {
         for (auto binding : info.used_buffer_args) {
             QualType t = binding->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
-            codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
+            codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + ", ScalarDataLayout> " +
+                              binding->getNameAsString() + ";\n";
         }
         for (auto binding : info.used_buffer_fields) {
             QualType t = binding->getType();
             QualType u = t->isPointerType() ? t->getPointeeType() : get_vector_specialization_type(t);
-            codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + "> " + binding->getNameAsString() + ";\n";
+            codegen.buffer += "RWStructuredBuffer<" + render_type_name(u) + ", ScalarDataLayout> " +
+                              binding->getNameAsString() + ";\n";
         }
-        codegen.buffer += "StructuredBuffer<UBO> ubo;\n";
+        codegen.buffer += "StructuredBuffer<UBO, ScalarDataLayout> ubo;\n";
 
         codegen.buffer += R"(                
 float4   operator*(float4x4 m, float4 v) { return mul(m,v); }
@@ -382,9 +384,38 @@ float3   operator*(float3x3 m, float3 v) { return mul(m,v); }
         /*                               Uniform fields                               */
         /* -------------------------------------------------------------------------- */
 
+        // size_t curr_ubo_offset = 0;
         data["UBO"] = json::object();
         data["UBO"]["UBOStructFields"] = json::array();
         for (auto i : ctx.all_used_regular_fields) {
+
+            auto type = i->getType().getCanonicalType().getUnqualifiedType();
+            std::string s;
+            llvm::raw_string_ostream out(s);
+            type.print(out, {{}});
+
+            // const size_t host_align =
+            // get_compiler_instance().getASTContext().getTypeAlignInChars(type).getQuantity(); const size_t host_size =
+            // get_compiler_instance().getASTContext().getTypeSizeInChars(type).getQuantity(); const size_t device_align
+            // = get_type_alignment(type);
+
+            // KSLICER_ASSERT(host_size % 4 == 0);
+            // KSLICER_ASSERT(host_align <= device_align && host_align <= host_size);
+
+            // while (curr_ubo_offset % device_align != 0) {
+            //     curr_ubo_offset += 4;
+            //     auto padding = json::object();
+            //     padding["Name"] = "padding_at_" + std::to_string(curr_ubo_offset);
+            //     padding["Type"] = "uint32_t";
+            //     padding["IsArray"] = false;
+            //     padding["ArraySize"] = 0;
+            //     padding["IsBool"] = false;
+            //     padding["IsDummy"] = true;
+            //     data["UBO"]["UBOStructFields"].push_back(padding);
+            // }
+
+            // curr_ubo_offset += host_size;
+
             auto field = json::object();
             field["Name"] = i->getNameAsString();
             field["Type"] = type->getAsRecordDecl() ? s : render_type_name(i->getType());
